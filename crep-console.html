@@ -1,0 +1,3343 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CReP Console · Receiver-Initiated Repair</title>
+<meta name="description" content="Interactive console for the CReP receiver-initiated repair protocol: noisy multi-agent communication, directional checks, and the cost of asking.">
+<meta name="color-scheme" content="dark">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* ═══════════════════════════════════════════════════════════════════════════ */
+/*  CReP Console — design tokens, layout, components */
+/* ═══════════════════════════════════════════════════════════════════════════ */
+:root{
+  --bg:#0a0c10;
+  --bg-grad-1:#0d1017;
+  --bg-grad-2:#080a0e;
+  --surface:#11151c;
+  --surface-2:#161b24;
+  --surface-3:#1c222d;
+  --line:#232a36;
+  --line-soft:#1a2029;
+  --ink:#e8eef6;
+  --ink-2:#a8b4c4;
+  --dim:#6b7789;
+  --faint:#4a5668;
+  --accent:#4c9aff;
+  --accent-2:#6ee7f0;
+  --green:#34d399;
+  --green-dim:rgba(52,211,153,.13);
+  --red:#f87171;
+  --red-dim:rgba(248,113,113,.13);
+  --amber:#fbbf24;
+  --amber-dim:rgba(251,191,36,.13);
+  --purple:#c084fc;
+  --blue-dim:rgba(76,154,255,.13);
+  --radius:14px;
+  --radius-sm:9px;
+  --shadow:0 1px 2px rgba(0,0,0,.4), 0 8px 24px -12px rgba(0,0,0,.8);
+  --mono:"JetBrains Mono",ui-monospace,SFMono-Regular,"SF Mono",Menlo,Consolas,"Liberation Mono",monospace;
+  --sans:"Inter",-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+}
+
+*{box-sizing:border-box;margin:0;padding:0}
+html{-webkit-text-size-adjust:100%}
+body{
+  background:
+    radial-gradient(1100px 600px at 12% -8%, rgba(76,154,255,.09), transparent 60%),
+    radial-gradient(900px 500px at 88% 0%, rgba(110,231,240,.055), transparent 55%),
+    linear-gradient(180deg,var(--bg-grad-1),var(--bg-grad-2) 60%);
+  background-attachment:fixed;
+  color:var(--ink);
+  font:13.5px/1.55 var(--sans);
+  font-feature-settings:"cv02","cv03","cv04","cv11";
+  -webkit-font-smoothing:antialiased;
+  min-height:100vh;
+}
+::selection{background:rgba(76,154,255,.3)}
+::-webkit-scrollbar{width:9px;height:9px}
+::-webkit-scrollbar-track{background:transparent}
+::-webkit-scrollbar-thumb{background:#2a323f;border-radius:9px;border:2px solid transparent;background-clip:content-box}
+::-webkit-scrollbar-thumb:hover{background:#3a4553;background-clip:content-box}
+
+/* ── app shell ─────────────────────────────────────────────────────────── */
+.app{display:grid;grid-template-columns:224px minmax(0,1fr);min-height:100vh}
+
+.side{
+  border-right:1px solid var(--line-soft);
+  background:linear-gradient(180deg,rgba(17,21,28,.92),rgba(10,12,16,.92));
+  backdrop-filter:blur(12px);
+  display:flex;flex-direction:column;
+  padding:16px 12px 12px;
+  position:sticky;top:0;height:100vh;
+}
+.brand{display:flex;align-items:center;gap:9px;padding:2px 8px 16px}
+.brand .mark{
+  width:28px;height:28px;border-radius:8px;flex:0 0 auto;
+  background:linear-gradient(140deg,var(--accent),var(--accent-2));
+  display:grid;place-items:center;font-weight:800;font-size:12px;color:#06121f;
+  box-shadow:0 0 0 1px rgba(110,231,240,.35), 0 6px 18px -6px rgba(76,154,255,.7);
+}
+.brand .t{font-weight:650;font-size:13.5px;letter-spacing:-.01em;line-height:1.2}
+.brand .s{font-size:10.5px;color:var(--dim);letter-spacing:.02em}
+
+.nav{display:flex;flex-direction:column;gap:1px}
+.nav-lbl{font-size:10px;text-transform:uppercase;letter-spacing:.11em;color:var(--faint,#54606f);
+  padding:12px 8px 5px;font-weight:600}
+.nav a{
+  display:flex;align-items:center;gap:9px;
+  padding:7px 9px;border-radius:8px;
+  color:var(--ink-2);text-decoration:none;font-size:12.5px;font-weight:500;
+  transition:background .13s,color .13s;position:relative;
+}
+.nav a svg{width:15px;height:15px;flex:0 0 auto;opacity:.7}
+.nav a:hover{background:rgba(255,255,255,.035);color:var(--ink)}
+.nav a.on{background:var(--blue-dim);color:#bfdcff;font-weight:600}
+.nav a.on svg{opacity:1}
+.nav a.on::before{content:"";position:absolute;left:-12px;top:50%;transform:translateY(-50%);
+  width:2px;height:16px;border-radius:0 2px 2px 0;background:var(--accent)}
+
+.side-foot{margin-top:auto;padding:10px 8px 2px;border-top:1px solid var(--line-soft);font-size:10.5px;color:var(--dim);line-height:1.5}
+.side-foot b{color:var(--ink-2);font-weight:600;display:block;font-size:11px}
+
+/* ── main + topbar ─────────────────────────────────────────────────────── */
+.main{min-width:0;display:flex;flex-direction:column}
+.topbar{
+  position:sticky;top:0;z-index:20;
+  display:flex;align-items:center;gap:14px;
+  padding:0 22px;height:54px;
+  border-bottom:1px solid var(--line-soft);
+  background:rgba(10,12,16,.78);backdrop-filter:blur(14px);
+}
+.topbar h1{font-size:14px;font-weight:640;letter-spacing:-.01em}
+.topbar .crumbs{font-size:11.5px;color:var(--dim)}
+.topbar .spacer{flex:1}
+.pill{
+  display:inline-flex;align-items:center;gap:6px;
+  font-size:11px;font-weight:600;padding:3px 9px;border-radius:999px;
+  border:1px solid var(--line);background:var(--surface-2);color:var(--ink-2);
+  font-variant-numeric:tabular-nums;
+}
+.pill .dot{width:6px;height:6px;border-radius:50%;background:var(--green);
+  box-shadow:0 0 7px var(--green)}
+.pill.paused .dot{background:var(--amber);box-shadow:0 0 7px var(--amber)}
+
+.views{padding:20px 22px 40px;max-width:1560px;width:100%}
+.view{display:none;animation:fade .28s cubic-bezier(.22,1,.36,1)}
+.view.on{display:block}
+@keyframes fade{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+
+/* ── generic components ────────────────────────────────────────────────── */
+.hero{
+  position:relative;overflow:hidden;margin-bottom:18px;padding:22px 24px;
+  border-radius:var(--radius);border:1px solid var(--line);
+  background:
+    radial-gradient(640px 220px at 8% 0%, rgba(76,154,255,.13), transparent 65%),
+    radial-gradient(480px 220px at 96% 100%, rgba(110,231,240,.08), transparent 65%),
+    linear-gradient(180deg,rgba(20,25,34,.95),rgba(13,17,24,.95));
+  box-shadow:var(--shadow);
+}
+.hero::before{
+  content:"";position:absolute;inset:0;pointer-events:none;
+  background-image:radial-gradient(rgba(148,163,184,.16) 1px, transparent 1px);
+  background-size:20px 20px;
+  -webkit-mask-image:radial-gradient(ellipse 75% 95% at 88% 45%, #000 0%, transparent 72%);
+  mask-image:radial-gradient(ellipse 75% 95% at 88% 45%, #000 0%, transparent 72%);
+}
+.hero::after{
+  content:"";position:absolute;inset:0 0 auto 0;height:1px;pointer-events:none;
+  background:linear-gradient(90deg,transparent,rgba(76,154,255,.55) 28%,rgba(110,231,240,.42) 62%,transparent);
+}
+.hero > *{position:relative;z-index:1}
+
+.card{
+  background:linear-gradient(180deg,var(--surface),var(--surface-2));
+  border:1px solid var(--line);border-radius:var(--radius);
+  box-shadow:var(--shadow);
+  transition:border-color .18s ease, box-shadow .18s ease;
+}
+.card:hover{border-color:#2d3646}
+.card-h{display:flex;align-items:center;gap:10px;padding:12px 15px;border-bottom:1px solid var(--line-soft)}
+.card-h .ttl{font-size:11px;font-weight:650;text-transform:uppercase;letter-spacing:.085em;color:var(--ink-2)}
+.card-h .hint{font-size:11px;color:var(--dim);margin-left:auto;text-align:right}
+.card-b{padding:15px}
+
+.btn{
+  font:inherit;font-size:12.5px;font-weight:560;
+  display:inline-flex;align-items:center;justify-content:center;gap:7px;
+  padding:7px 13px;border-radius:9px;cursor:pointer;
+  background:var(--surface-3);color:var(--ink);
+  border:1px solid var(--line);
+  transition:.13s ease;
+}
+.btn:hover{background:#232b37;border-color:#303a48}
+.btn:active{transform:translateY(1px)}
+.btn:disabled{opacity:.4;cursor:not-allowed;transform:none}
+.btn svg{width:14px;height:14px}
+.btn.primary{
+  background:linear-gradient(180deg,#4c9aff,#2f7fe8);
+  border-color:#3b87e8;color:#fff;
+  box-shadow:0 1px 0 rgba(255,255,255,.16) inset,0 6px 16px -8px rgba(76,154,255,.9);
+}
+.btn.primary:hover{background:linear-gradient(180deg,#5aa5ff,#3a89ee);transform:translateY(-1px);box-shadow:0 1px 0 rgba(255,255,255,.22) inset,0 10px 22px -8px rgba(76,154,255,.95)}
+.btn.primary:active{transform:translateY(0)}
+.btn.ghost{background:transparent;border-color:transparent;color:var(--ink-2)}
+.btn.ghost:hover{background:rgba(255,255,255,.05);color:var(--ink)}
+.btn.danger{color:#ffd7d7;background:rgba(248,113,113,.14);border-color:rgba(248,113,113,.32)}
+.btn.danger:hover{background:rgba(248,113,113,.22)}
+.btn.sm{padding:4px 9px;font-size:11.5px;border-radius:7px}
+.btn-row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+
+select,input[type=number],input[type=text]{
+  font:inherit;font-size:12.5px;color:var(--ink);
+  background:var(--surface-3);border:1px solid var(--line);
+  border-radius:8px;padding:6px 9px;cursor:pointer;transition:.13s;
+}
+select:hover,input:hover{border-color:#303a48}
+select:focus,input:focus,button:focus-visible{outline:2px solid rgba(76,154,255,.55);outline-offset:1px}
+
+/* field: label + control rows */
+.field{display:flex;align-items:center;gap:10px;justify-content:space-between;padding:6px 0}
+.field > label{font-size:12px;color:var(--ink-2);white-space:nowrap}
+.field .ctl{display:flex;align-items:center;gap:8px}
+.field .num{font:600 12px var(--mono);font-variant-numeric:tabular-nums;
+  min-width:44px;text-align:right;color:var(--ink)}
+
+input[type=range]{
+  -webkit-appearance:none;appearance:none;background:transparent;
+  width:132px;height:18px;cursor:pointer;
+}
+input[type=range]::-webkit-slider-runnable-track{
+  height:4px;border-radius:4px;
+  background:linear-gradient(90deg,var(--accent) var(--fill,50%),#2b3440 var(--fill,50%));
+}
+input[type=range]::-webkit-slider-thumb{
+  -webkit-appearance:none;width:13px;height:13px;border-radius:50%;
+  background:#fff;border:2.5px solid var(--accent);margin-top:-4.5px;
+  box-shadow:0 1px 5px rgba(0,0,0,.6);transition:.12s;
+}
+input[type=range]::-webkit-slider-thumb:hover{transform:scale(1.15)}
+input[type=range]::-moz-range-track{height:4px;border-radius:4px;background:#2b3440}
+input[type=range]::-moz-range-progress{height:4px;border-radius:4px;background:var(--accent)}
+input[type=range]::-moz-range-thumb{width:12px;height:12px;border-radius:50%;background:#fff;border:2.5px solid var(--accent)}
+
+.switch{display:inline-flex;align-items:center;gap:8px;cursor:pointer;font-size:12px;color:var(--ink-2)}
+.switch input{display:none}
+.switch .track{width:32px;height:18px;border-radius:999px;background:#2b3440;position:relative;transition:.16s}
+.switch .track::after{content:"";position:absolute;top:2px;left:2px;width:14px;height:14px;border-radius:50%;
+  background:#8d9aab;transition:.16s}
+.switch input:checked + .track{background:rgba(76,154,255,.55)}
+.switch input:checked + .track::after{transform:translateX(14px);background:#fff}
+
+.seg{display:inline-flex;background:var(--surface-3);border:1px solid var(--line);border-radius:9px;padding:2px;gap:2px}
+.seg button{
+  font:inherit;font-size:11.5px;font-weight:560;color:var(--dim);
+  background:transparent;border:0;border-radius:7px;padding:4px 10px;cursor:pointer;transition:.13s;
+}
+.seg button.on{background:#2b3440;color:var(--ink);box-shadow:0 1px 2px rgba(0,0,0,.4)}
+
+/* stat tiles */
+.tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(148px,1fr));gap:10px}
+.tile{
+  background:linear-gradient(180deg,var(--surface-2),var(--surface));
+  border:1px solid var(--line);border-radius:11px;padding:11px 13px;position:relative;overflow:hidden;
+  transition:transform .16s cubic-bezier(.22,1,.36,1), border-color .16s ease, box-shadow .16s ease;
+}
+.tile:hover{transform:translateY(-2px);border-color:#323c4c;box-shadow:0 8px 20px -12px rgba(0,0,0,.85)}
+.tile.good:hover{border-color:rgba(52,211,153,.38)}
+.tile.bad:hover{border-color:rgba(248,113,113,.38)}
+.tile.warn:hover{border-color:rgba(251,191,36,.38)}
+.tile.acc:hover{border-color:rgba(76,154,255,.42)}
+@media(prefers-reduced-motion:reduce){.view,.card,.tile,.btn{animation:none!important;transition:none!important}}
+.tile::after{content:"";position:absolute;inset:0 0 auto 0;height:1px;
+  background:linear-gradient(90deg,transparent,rgba(255,255,255,.09),transparent)}
+.tile .k{font-size:10.5px;color:var(--dim);letter-spacing:.03em;margin-bottom:3px;display:flex;align-items:center;gap:5px}
+.tile .v{font:700 22px/1.15 var(--mono);font-variant-numeric:tabular-nums;letter-spacing:-.025em}
+.tile .d{font-size:10.5px;color:var(--dim);margin-top:3px;font-variant-numeric:tabular-nums}
+.tile.good .v{color:var(--green)} .tile.bad .v{color:var(--red)}
+.tile.warn .v{color:var(--amber)} .tile.acc .v{color:var(--accent)}
+
+table{width:100%;border-collapse:collapse;font-size:12px}
+#ex-table,#tr-table,#de-collision,#de-obs,#de-alpha-table,#co-table{overflow-x:auto}
+#ex-table thead th{font-size:9.6px;letter-spacing:.04em;padding:7px 5px}
+#ex-table tbody td{font-size:10.4px;padding:7px 5px;white-space:nowrap}
+#ex-table tbody td:first-child{font-size:11.2px}
+thead th{
+  text-align:right;font-size:10.5px;font-weight:650;text-transform:uppercase;letter-spacing:.06em;
+  color:var(--dim);padding:7px 8px;border-bottom:1px solid var(--line);white-space:nowrap;
+}
+thead th:first-child{text-align:left}
+tbody td{padding:7px 8px;text-align:right;border-bottom:1px solid var(--line-soft);
+  font-variant-numeric:tabular-nums;font-family:var(--mono);font-size:11.2px;color:var(--ink-2)}
+tbody td:first-child{text-align:left;font-family:var(--sans);font-size:12px;color:var(--ink)}
+tbody tr:hover td{background:rgba(255,255,255,.018)}
+tbody tr.hl td{background:var(--green-dim)}
+tbody tr.hl td:first-child{color:var(--green);font-weight:600}
+td .pm{color:var(--dim);font-size:10px}
+
+.tag{font-size:10px;font-weight:650;padding:2px 6px;border-radius:5px;letter-spacing:.02em;
+  text-transform:uppercase;font-family:var(--sans)}
+.tag.g{background:var(--green-dim);color:var(--green)}
+.tag.r{background:var(--red-dim);color:var(--red)}
+.tag.a{background:var(--amber-dim);color:var(--amber)}
+.tag.b{background:var(--blue-dim);color:var(--accent)}
+.tag.n{background:#242c37;color:var(--dim)}
+
+.note{
+  font-size:11.5px;color:var(--dim);line-height:1.6;
+  border-left:2px solid var(--line);padding-left:10px;margin-top:12px;
+}
+.note b{color:var(--ink-2);font-weight:600}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+.grid3{display:grid;grid-template-columns:repeat(3,1fr);gap:16px}
+@media(max-width:1180px){.grid2,.grid3{grid-template-columns:1fr}}
+
+.empty{display:grid;place-items:center;gap:10px;padding:52px 20px;text-align:center;color:var(--dim);font-size:12.5px}
+.empty svg{width:30px;height:30px;opacity:.35}
+
+.spin{width:13px;height:13px;border-radius:50%;border:2px solid rgba(255,255,255,.25);
+  border-top-color:#fff;animation:sp .7s linear infinite;display:inline-block}
+@keyframes sp{to{transform:rotate(360deg)}}
+
+/* progress bar */
+.bar{height:5px;border-radius:5px;background:#232b36;overflow:hidden}
+.bar > i{display:block;height:100%;border-radius:5px;
+  background:linear-gradient(90deg,var(--accent),var(--accent-2));transition:width .18s}
+
+/* ── responsive ────────────────────────────────────────────────────────── */
+@media(max-width:1240px){
+  .ss-grid{grid-template-columns:1fr !important}
+  .app{grid-template-columns:64px minmax(0,1fr)}
+  .brand .t,.brand .s,.nav-lbl,.nav a span,.side-foot{display:none}
+  .nav a{justify-content:center;padding:9px 0;position:relative}
+  .nav a.on::before{display:none}
+  .nav a:hover::after,.nav a:focus-visible::after{
+    content:attr(data-tip);position:absolute;left:calc(100% + 10px);top:50%;transform:translateY(-50%);
+    background:#141a24;color:var(--ink);border:1px solid var(--line);border-radius:7px;
+    padding:5px 9px;font-size:11.5px;font-weight:550;white-space:nowrap;z-index:40;
+    box-shadow:0 6px 18px rgba(0,0,0,.45);pointer-events:none;
+  }
+  .side{padding:16px 8px;overflow:visible}
+  .brand{justify-content:center;padding-bottom:10px}
+}
+@media(max-width:760px){
+  .views{padding:14px}
+  .topbar{padding:0 14px;gap:8px}
+  .topbar .crumbs{display:none}
+  .tiles{grid-template-columns:repeat(2,1fr)!important}
+}
+
+/* ── light / projector theme ───────────────────────────────────────────── */
+html[data-theme="light"]{
+  color-scheme:light;
+  --bg:#f4f6fa;
+  --bg-grad-1:#f7f9fc;
+  --bg-grad-2:#edf1f7;
+  --surface:#ffffff;
+  --surface-2:#f8fafc;
+  --surface-3:#eef2f7;
+  --line:#d5dde8;
+  --line-soft:#e4e9f1;
+  --ink:#111827;
+  --ink-2:#374151;
+  --dim:#5f6b7d;
+  --faint:#8592a6;
+  --accent:#2563eb;
+  --accent-2:#0284c7;
+  --green:#059669;
+  --green-dim:rgba(5,150,105,.12);
+  --red:#dc2626;
+  --red-dim:rgba(220,38,38,.11);
+  --amber:#b45309;
+  --amber-dim:rgba(217,119,6,.12);
+  --purple:#7c3aed;
+  --blue-dim:rgba(37,99,235,.10);
+  --shadow:0 1px 2px rgba(15,23,42,.06), 0 8px 22px -14px rgba(15,23,42,.18);
+}
+html[data-theme="light"] body{
+  background:
+    radial-gradient(960px 480px at 10% -8%, rgba(37,99,235,.07), transparent 60%),
+    radial-gradient(840px 440px at 90% 0%, rgba(2,132,199,.05), transparent 55%),
+    linear-gradient(180deg,var(--bg-grad-1),var(--bg-grad-2) 65%);
+}
+html[data-theme="light"] .side{background:rgba(255,255,255,.92);border-right-color:var(--line)}
+html[data-theme="light"] .topbar{background:rgba(248,250,252,.88);border-bottom-color:var(--line)}
+html[data-theme="light"] .pill{background:#ffffff;border-color:var(--line);color:var(--ink-2)}
+html[data-theme="light"] .hero{
+  background:
+    radial-gradient(640px 220px at 8% 0%, rgba(37,99,235,.08), transparent 65%),
+    radial-gradient(480px 220px at 96% 100%, rgba(2,132,199,.06), transparent 65%),
+    linear-gradient(180deg,#ffffff,#f4f7fb);
+}
+html[data-theme="light"] .hero::before{background-image:radial-gradient(rgba(30,41,59,.14) 1px, transparent 1px)}
+html[data-theme="light"] .card:hover{border-color:#b8c4d4}
+html[data-theme="light"] .tile:hover{border-color:#b8c4d4;box-shadow:0 8px 18px -12px rgba(15,23,42,.2)}
+html[data-theme="light"] .btn:hover{background:#e2e8f0;border-color:#b8c4d4}
+html[data-theme="light"] .nav a:hover{background:#eef2f7;color:var(--ink)}
+html[data-theme="light"] .nav a.on{background:rgba(37,99,235,.10);color:var(--accent)}
+html[data-theme="light"] .nav a:hover::after,
+html[data-theme="light"] .nav a:focus-visible::after{background:#111827;color:#f8fafc;border-color:#334155}
+html[data-theme="light"] tbody tr:hover td{background:rgba(15,23,42,.025)}
+html[data-theme="light"] .seg button.on{background:#ffffff;color:var(--ink);box-shadow:0 1px 2px rgba(15,23,42,.12)}
+html[data-theme="light"] canvas{
+  background:#0f141c;border-radius:10px;border:1px solid #cbd5e1;
+  box-shadow:0 4px 14px -8px rgba(15,23,42,.28);
+}
+#theme-toggle{
+  background:var(--surface-3);color:var(--ink-2);border:1px solid var(--line);
+  border-radius:999px;padding:4px 10px;font:600 11px var(--sans);cursor:pointer;
+  display:inline-flex;align-items:center;gap:5px;transition:.14s ease;
+}
+#theme-toggle:hover{border-color:var(--accent);color:var(--ink)}
+
+</style>
+</head>
+<body data-build="051b1da4">
+
+<noscript>
+<div style="position:fixed;inset:0;z-index:999;overflow:auto;background:#0a0c10;color:#e8eef6;padding:40px 22px">
+  <div style="max-width:720px;margin:0 auto">
+    <div style="font-size:11px;letter-spacing:.1em;text-transform:uppercase;color:#6b7789">CReP Console</div>
+    <h1 style="font-size:24px;margin:8px 0 14px;letter-spacing:-.02em">JavaScript is required for the interactive console</h1>
+    <p style="color:#a8b4c4;font-size:14px;line-height:1.7">
+      This page computes its results live in your browser from a seeded simulation. With scripting
+      blocked, the summary below still describes the project.
+    </p>
+    <table style="width:100%;border-collapse:collapse;margin-top:22px;font-size:13px">
+      <tr><td style="padding:8px 0;color:#6b7789;border-bottom:1px solid #232a36">Protocol</td>
+          <td style="padding:8px 0;border-bottom:1px solid #232a36">Receiver-initiated repair (CReP): 4-symbol goal payload + 5-symbol directional check over a categorical replacement channel</td></tr>
+      <tr><td style="padding:8px 0;color:#6b7789;border-bottom:1px solid #232a36">Headline result</td>
+          <td style="padding:8px 0;border-bottom:1px solid #232a36">At forward noise p = 0.20, the mismatch rule reaches 0.947 success against 0.796 without repair</td></tr>
+      <tr><td style="padding:8px 0;color:#6b7789;border-bottom:1px solid #232a36">Key nuance</td>
+          <td style="padding:8px 0;border-bottom:1px solid #232a36">A mismatch flag implies only a 50.8% posterior probability of error, so the flag is a cue rather than a verdict</td></tr>
+      <tr><td style="padding:8px 0;color:#6b7789;border-bottom:1px solid #232a36">Failure mode</td>
+          <td style="padding:8px 0;border-bottom:1px solid #232a36">At complete return-channel outage, uncapped retrying performs worse than doing nothing; a three-request cap restores baseline</td></tr>
+      <tr><td style="padding:8px 0;color:#6b7789">Author</td>
+          <td style="padding:8px 0">Shivam Madan Singh Rawat, M.Sc. Data Science (NEP), Sem IV, University of Mumbai</td></tr>
+    </table>
+    <p style="margin-top:24px;color:#6b7789;font-size:12.5px;line-height:1.7">
+      To view the full console, open <strong style="color:#e8eef6">crep-console.html</strong> directly
+      in a browser tab, or serve the folder with <code style="color:#6ee7f0">python3 -m http.server</code>.
+    </p>
+  </div>
+</div>
+</noscript>
+
+<div class="app">
+
+  <aside class="side">
+    <div class="brand">
+      <div class="mark">CR</div>
+      <div>
+        <div class="t">CReP Console</div>
+        <div class="s">receiver-initiated repair</div>
+      </div>
+    </div>
+    <nav class="nav" id="nav"></nav>
+    <div class="side-foot">
+      <b>Shivam M. S. Rawat</b>
+      M.Sc. Data Science (NEP) · Sem IV<br>
+      University of Mumbai<br>
+      <span style="color:#46525f">Guide: Dr. Annie Ranjan</span>
+      <div id="build-meta" data-stamp="2026-12-14 10:47" style="margin-top:7px;color:#3d4753;font-size:10px">
+        build 2026-12-14 10:47 · 051b1da4
+      </div>
+    </div>
+  </aside>
+
+  <div class="main">
+    <header class="topbar">
+      <div>
+        <h1 id="page-title">Overview</h1>
+        <div class="crumbs" id="page-crumb">CReP</div>
+      </div>
+      <div class="spacer"></div>
+      <div class="pill" id="status"><span class="dot"></span>starting…</div>
+      <div class="pill">
+        <span style="color:#6b7789">keys</span>
+        <span style="font-family:var(--mono);color:#a8b4c4">1–7</span>
+      </div>
+      <button id="theme-toggle" type="button" title="Toggle light/dark theme" aria-label="Toggle light/dark theme">☀ Light</button>
+    </header>
+
+    <main class="views">
+      
+<div id="boot-fallback" style="display:none">
+  <div style="max-width:640px;margin:56px auto;padding:0 22px">
+    <div style="font-size:11px;letter-spacing:.1em;text-transform:uppercase;color:#6b7789">CReP Console</div>
+    <h1 style="font-size:22px;margin:8px 0 12px;letter-spacing:-.02em;color:#e8eef6">When is a request for retransmission worth the cost?</h1>
+    <p style="color:#a8b4c4;font-size:14px;line-height:1.7">
+      Interactive console for the receiver-initiated repair protocol (CReP). The interface builds
+      itself in the browser; this static summary is shown when scripting is unavailable.
+    </p>
+    <table style="width:100%;border-collapse:collapse;margin-top:20px;font-size:13px;color:#a8b4c4">
+      <tr><td style="padding:8px 0;color:#6b7789;border-bottom:1px solid #232a36">Headline result</td>
+          <td style="padding:8px 0;border-bottom:1px solid #232a36">At p = 0.20, mismatch repair reaches 0.947 success vs 0.796 without repair</td></tr>
+      <tr><td style="padding:8px 0;color:#6b7789;border-bottom:1px solid #232a36">Key nuance</td>
+          <td style="padding:8px 0;border-bottom:1px solid #232a36">A mismatch implies only a 50.8% posterior error probability</td></tr>
+      <tr><td style="padding:8px 0;color:#6b7789;border-bottom:1px solid #232a36">Failure mode</td>
+          <td style="padding:8px 0;border-bottom:1px solid #232a36">At complete return-channel outage, uncapped retrying is worse than silence</td></tr>
+    </table>
+    <p style="margin-top:20px;color:#6b7789;font-size:12.5px;line-height:1.7">
+      Open <strong style="color:#e8eef6">crep-console.html</strong> directly in a browser tab to run the full console.
+    </p>
+  </div>
+</div>
+
+      <section class="view" id="view-overview"></section>
+      <section class="view" id="view-session"></section>
+      <section class="view" id="view-experiments"></section>
+      <section class="view" id="view-detection"></section>
+      <section class="view" id="view-cost"></section>
+      <section class="view" id="view-transfer"></section>
+      <section class="view" id="view-notes"></section>
+    </main>
+  </div>
+</div>
+
+<script>
+//  ═══════════════════════════════════════════════════════════════════════════
+//   engine.js — CReP channel + navigation core
+//   Mirrors the grid protocol described in §5.1–5.6 and appendix §10.1/10.4.
+//   Every draw comes from a seeded stream, so any run is reproducible from its
+//   seed alone. Exposes window.CREP for the view layer.
+//  ═══════════════════════════════════════════════════════════════════════════
+(function (global) {
+  "use strict";
+
+  const GOALS_4 = [[0, 0], [0, 7], [7, 0], [7, 7]];
+  const CHECK_CLASSES = 5;          // directional alphabet: null, E, W, N, S
+  const PAYLOAD_CLASSES = 4;
+  const HORIZON = 30;
+  const ARROW = ["·", "E", "W", "N", "S"];
+  const DIRNAME = ["null", "east", "west", "north", "south"];
+  const GOALNAME = ["G1 (NW)", "G2 (NE)", "G3 (SW)", "G4 (SE)"];
+
+  /* ── seeded PRNG (splitmix-style; stable across engines) ─────────────── */
+  function stream(seed) {
+    let a = seed | 0;
+    return function () {
+      a = (a + 0x9e3779b9) | 0;
+      let t = a ^ (a >>> 16); t = Math.imul(t, 0x21f0aaad);
+      t = t ^ (t >>> 15); t = Math.imul(t, 0x735a2d97);
+      return ((t ^ (t >>> 15)) >>> 0) / 4294967296;
+    };
+  }
+  const rint = (rng, n) => Math.floor(rng() * n);
+
+  /* ── geometry ───────────────────────────────────────────────────────── */
+  function bucket(dx, dy) {
+    if (dx === 0 && dy === 0) return 0;
+    if (Math.abs(dx) > Math.abs(dy)) return dx > 0 ? 1 : 2;
+    return dy > 0 ? 3 : 4;
+  }
+  function bucket4(dx, dy) {
+    if (dx === 0 && dy === 0) return 0;
+    if (Math.abs(dx) > Math.abs(dy)) return dx > 0 ? 0 : 1;
+    return dy > 0 ? 2 : 3;
+  }
+  function bucket8(dx, dy) {
+    if (dx === 0 && dy === 0) return 0;
+    const ang = Math.atan2(dy, dx); // (-pi, pi]
+    const oct = Math.round(ang / (Math.PI / 4));
+    return ((oct % 8) + 8) % 8;
+  }
+  function schemeAlphabet(scheme) {
+    if (scheme === "parity") return 2;
+    if (scheme === "dir4") return 4;
+    if (scheme === "dir8") return 8;
+    return CHECK_CLASSES;
+  }
+  function schemeCheckSymbol(goal, pos, scheme, goals) {
+    const G = goals || GOALS_4;
+    const g = G[goal];
+    if (scheme === "parity") return goal % 2;
+    if (scheme === "dir4") return bucket4(g[0] - pos[0], g[1] - pos[1]);
+    if (scheme === "dir8") return bucket8(g[0] - pos[0], g[1] - pos[1]);
+    return bucket(g[0] - pos[0], g[1] - pos[1]);
+  }
+  function move(pos, action) {
+    const x = pos[0], y = pos[1];
+    if (action === 0) return [x, y];
+    if (action === 1) return [x + 1, y];
+    if (action === 2) return [x - 1, y];
+    if (action === 3) return [x, y + 1];
+    return [x, y - 1];
+  }
+  const manhattan = (a, b) => Math.abs(a[0] - b[0]) + Math.abs(a[1] - b[1]);
+
+  /* ── categorical replacement channel ────────────────────────────────── */
+  function corrupt(value, count, p, rng) {
+    const u = rng();
+    const alt = rint(rng, count - 1);
+    if (u >= p) return value;
+    return alt < value ? alt : alt + 1;
+  }
+
+  /* Transmission: payload and check are corrupted independently (§2.3).
+     The flag is computed from the reception position and cached (§2.4). */
+  function transmit(goal, pos, p, rng, scheme, goals) {
+    const G = goals || GOALS_4;
+    const g = G[goal];
+    const actual = bucket(g[0] - pos[0], g[1] - pos[1]);
+
+    let payload, checksum, expected, flag;
+    if (scheme === "none") {
+      payload = corrupt(goal, PAYLOAD_CLASSES, p, rng);
+      /* keep RNG consumption aligned so 'none' is a pure control, not a
+         different draw sequence */
+      rng(); rng();
+      checksum = -1; expected = -1; flag = 0;
+    } else {
+      const M = schemeAlphabet(scheme);
+      payload = corrupt(goal, PAYLOAD_CLASSES, p, rng);
+      const sentCheck = schemeCheckSymbol(goal, pos, scheme, G);
+      checksum = corrupt(sentCheck, M, p, rng);
+      expected = schemeCheckSymbol(payload, pos, scheme, G);
+      flag = expected !== checksum ? 1 : 0;
+    }
+    return {
+      payload, checksum, expected, flag,
+      wrong: payload !== goal ? 1 : 0
+    };
+  }
+
+  /* ── analytic detection law (§4.2–4.9) ──────────────────────────────── */
+  function collisionFraction(scheme) {
+    /* enumerated in appendix §10.2 — directional 72/432, parity 144/432 */
+    if (scheme === "parity") return 144 / 432;
+    if (scheme === "dir4" || scheme === "dir8") {
+      return collisionQ(8, GOALS_4, scheme).q;
+    }
+    return 72 / 432;
+  }
+  function law(p, scheme, opts) {
+    const M = schemeAlphabet(scheme);
+    const q = (opts && opts.q !== undefined) ? opts.q : collisionFraction(scheme);
+    const recall = q * p + (1 - q) * (1 - p / (M - 1));
+    const pi1 = p * recall + (1 - p) * p;
+    const pi0 = 1 - pi1;
+    return {
+      q, M, recall,
+      falseAlarm: p,
+      pi1, pi0,
+      b1: pi1 > 0 ? (p * recall) / pi1 : 0,
+      b0: pi0 > 0 ? (p * (1 - recall)) / pi0 : 0
+    };
+  }
+
+  /* ── board geometry ─────────────────────────────────────────────────── */
+  function makeGoals(kind, size) {
+    const h = size - 1;
+    if (kind === 5) {
+      const c = Math.floor(size / 2);
+      return [[0, 0], [0, h], [h, 0], [h, h], [c, c]];
+    }
+    return [[0, 0], [0, h], [h, 0], [h, h]];
+  }
+  function startCells(size, goals) {
+    const out = [];
+    for (let x = 1; x <= size - 2; x++)
+      for (let y = 1; y <= size - 2; y++)
+        if (!goals.some(g => g[0] === x && g[1] === y)) out.push([x, y]);
+    return out;
+  }
+  /* collision fraction: over all start cells, the share of wrong goals that
+     produce the same check symbol as the true goal (appendix §10.2) */
+  function collisionQ(size, goals, scheme) {
+    const cells = startCells(size, goals);
+    let same = 0, total = 0;
+    cells.forEach(pos => {
+      for (let g = 0; g < goals.length; g++)
+        for (let o = 0; o < goals.length; o++) {
+          if (g === o) continue;
+          total++;
+          const a = schemeCheckSymbol(g, pos, scheme, goals);
+          const b = schemeCheckSymbol(o, pos, scheme, goals);
+          if (a === b) same++;
+        }
+    });
+    return { q: same / total, same, total };
+  }
+
+  /* ── empirical detection rates (controlled transmissions) ───────────── */
+  function empirical(p, scheme, n, opts) {
+    const size = (opts && opts.size) || 8;
+    const goals = (opts && opts.goals) || GOALS_4;
+    const cells = startCells(size, goals);
+    const rng = stream(9_000_000 + Math.round(p * 1e4));
+    const scr = stream(9_000_000 + 7_000_001);
+    let wrongs = 0, correct = 0, tp = 0, fp = 0;
+    for (let i = 0; i < n; i++) {
+      const pos = cells[rint(scr, cells.length)];
+      const goal = rint(scr, goals.length);
+      const tx = transmit(goal, pos, p, rng, scheme, goals);
+      if (tx.wrong) { wrongs++; tp += tx.flag; }
+      else { correct++; fp += tx.flag; }
+    }
+    return {
+      recall: wrongs ? tp / wrongs : 0,
+      falseAlarm: correct ? fp / correct : 0,
+      wrongs, correct
+    };
+  }
+
+  /* ── confidence interval helpers (O4.6) ─────────────────────────────── */
+  function wilsonCI(k, n, z) {
+    if (!n) return [0, 0];
+    const Z = z || 1.96;
+    const p = k / n;
+    const d = 1 + (Z * Z) / n;
+    const c = (p + (Z * Z) / (2 * n)) / d;
+    const h = (Z * Math.sqrt((p * (1 - p) + (Z * Z) / (4 * n)) / n)) / d;
+    return [Math.max(0, c - h), Math.min(1, c + h)];
+  }
+  function meanCI(sum, sumSq, n, z) {
+    if (!n) return [0, 0];
+    const Z = z || 1.96;
+    const mean = sum / n;
+    if (n < 2) return [mean, mean];
+    const variance = Math.max(0, (sumSq - n * mean * mean) / (n - 1));
+    const se = Math.sqrt(variance / n);
+    return [mean - Z * se, mean + Z * se];
+  }
+
+  /* ── theory-inspired cost-aware policy (appendix §10.3 + O5.1 loss) ─── */
+  /* Backward induction over (flag, steps remaining) with the two cost
+     constants fixed at their reported values. Supports optional return-channel
+     loss r in [0, 1]. Returns lookup table ask[flag][remaining] -> bool. */
+  function theoryPolicy(p, extra, opts) {
+    const o = opts || {};
+    const cm = o.cm === undefined ? 0.09515 : o.cm;
+    const cq = o.cq === undefined ? 0.07143 : o.cq;
+    const r = Math.max(0, Math.min(1, o.loss || 0));
+    const H = o.horizon || HORIZON;
+    const L = law(p, o.scheme || "directional", o);
+    const pi = [L.pi0, L.pi1];
+    const belief = [L.b0, L.b1];
+    const value = [[], []], ask = [[], []];
+    for (let f = 0; f < 2; f++) { value[f][0] = 0; ask[f][0] = false; }
+    for (let m = 1; m <= H; m++) {
+      const freshVal = pi[0] * value[0][m - 1] + pi[1] * value[1][m - 1];
+      for (let f = 0; f < 2; f++) {
+        const refresh = cq + extra + (1 - r) * freshVal + r * value[f][m - 1];
+        const act = cm * belief[f] + value[f][m - 1];
+        ask[f][m] = refresh < act;
+        value[f][m] = Math.min(refresh, act);
+      }
+    }
+    return { ask, value };
+  }
+
+  /* ── one episode ────────────────────────────────────────────────────── */
+  function Episode(opts) {
+    const seed = opts.seed | 0;
+    this.id = seed;
+    this.p = opts.p;
+    this.policy = opts.policy || "mismatch";
+    this.scheme = opts.scheme || "directional";
+    this.loss = opts.loss || 0;
+    this.cost = opts.cost || 0;
+    this.cap = opts.cap === undefined ? Infinity : opts.cap;
+    this.randomProb = opts.randomProb === undefined ? 0.5 : opts.randomProb;
+    this.verbose = !!opts.verbose;
+    this.size = opts.size || 8;
+    this.goals = opts.goals || GOALS_4;
+    this.horizon = opts.horizon || HORIZON;
+    this.denom = 2 * (this.size - 1);
+    this.askTable = opts.askTable || null;
+    this.fresh = !!opts.fresh;
+    this.askedOnFlag = false;
+
+    const s1 = stream(seed * 2654435761 + 12345);
+    const s2 = stream(seed * 2246822519 + 777);
+    const s3 = stream(seed * 3266489917 + 4242);
+    const s4 = stream(seed * 668265263 + 99);
+
+    const cells = startCells(this.size, this.goals);
+    this.goal = rint(s1, this.goals.length);
+    this.pos = cells[rint(s1, cells.length)].slice();
+    this.start = this.pos.slice();
+    this.ch = s2; this.dec = s3; this.ret = s4;
+
+    this.steps = 0; this.asks = 0; this.attempts = 0;
+    this.lostRequests = 0; this.delivered = 0;
+    this.return = 0; this.done = false; this.success = false;
+    this.tp = 0; this.wd = 0; this.fp = 0; this.cd = 0;
+    this.trail = [this.start.slice()];
+    this.events = [];
+
+    this.tx = transmit(this.goal, this.pos, this.p, this.ch, this.scheme, this.goals);
+    this.tally(this.tx);
+    this.delivered = 1;
+    this.payload = this.tx.payload;
+    this.checksum = this.tx.checksum;
+    this.expected = this.tx.expected;
+    this.flag = this.tx.flag;
+    this.wrong = this.tx.wrong;
+
+    if (this.verbose) {
+      this.events.push({
+        kind: "rx", step: 0, payload: this.payload, checksum: this.checksum,
+        expected: this.expected, flag: this.flag, wrong: this.wrong,
+        at: this.pos.slice()
+      });
+    }
+  }
+
+  Episode.prototype.tally = function (tx) {
+    this.tp += (tx.wrong && tx.flag) ? 1 : 0;
+    this.wd += tx.wrong;
+    this.fp += (tx.wrong ? 0 : (tx.flag ? 1 : 0));
+    this.cd += tx.wrong ? 0 : 1;
+  };
+
+  Episode.prototype.decide = function () {
+    const pol = this.policy;
+    if (pol === "mismatch") return !!this.flag;
+    if (pol === "capped") return !!this.flag && this.attempts < this.cap;
+    if (pol === "random") return this.dec() < this.randomProb;
+    if (pol === "once") return this.steps === 0;
+    if (pol === "first_flag") return !!this.flag && !this.askedOnFlag;
+    if (pol === "costaware") {
+      if (!this.askTable) return false;
+      const remaining = Math.max(0, this.horizon - this.steps);
+      return !!this.askTable[this.flag][remaining];
+    }
+    return false; /* no_repair, oracle */
+  };
+
+  Episode.prototype.step = function (forceAsk) {
+    if (this.done) return { kind: "done" };
+    const ask = (forceAsk === undefined) ? this.decide() : !!forceAsk;
+    let ev;
+
+    if (ask) {
+      this.asks++;
+      if (this.flag) { this.attempts++; this.askedOnFlag = true; }
+      if (this.ret() < this.loss) {
+        this.lostRequests++;
+        ev = { kind: "lost", step: this.steps, ask: true };
+      } else {
+        const tx = transmit(this.goal, this.pos, this.p, this.ch, this.scheme, this.goals);
+        this.tally(tx);
+        this.delivered++;
+        this.payload = tx.payload; this.checksum = tx.checksum;
+        this.expected = tx.expected; this.flag = tx.flag; this.wrong = tx.wrong;
+        if (!this.flag) this.attempts = 0;
+        ev = {
+          kind: "refresh", step: this.steps, ask: true, payload: this.payload,
+          checksum: this.checksum, expected: this.expected, flag: this.flag,
+          wrong: this.wrong, at: this.pos.slice()
+        };
+      }
+    } else {
+      const target = this.policy === "oracle" ? this.goals[this.goal] : this.goals[this.payload];
+      const from = this.pos.slice();
+      this.pos = move(this.pos, bucket(target[0] - this.pos[0], target[1] - this.pos[1]));
+      this.trail.push(this.pos.slice());
+      ev = { kind: "move", step: this.steps, ask: false, from, to: this.pos.slice() };
+    }
+
+    const d = manhattan(this.pos, this.goals[this.goal]);
+    let r = -d / this.denom - (ask ? this.cost : 0);
+    this.steps++;
+    if (d === 0) { r += 1; this.success = true; this.done = true; }
+    else if (this.steps >= this.horizon) { this.done = true; }
+    this.return += r;
+
+    if (this.fresh && !ask && !this.done) {
+      const tx = transmit(this.goal, this.pos, this.p, this.ch, this.scheme, this.goals);
+      this.tally(tx);
+      this.delivered++;
+      this.payload = tx.payload; this.checksum = tx.checksum;
+      this.expected = tx.expected; this.flag = tx.flag; this.wrong = tx.wrong;
+      ev.payload = this.payload; ev.checksum = this.checksum;
+      ev.expected = this.expected; ev.flag = this.flag; ev.wrong = this.wrong;
+      ev.refreshed = true;
+    }
+
+    ev.dist = d; ev.reward = r; ev.steps = this.steps; ev.finished = this.done;
+    if (this.verbose) this.events.push(ev);
+    return ev;
+  };
+
+  Episode.prototype.run = function () {
+    let guard = 0;
+    while (!this.done && guard++ < 4 * this.horizon) this.step();
+    return this;
+  };
+
+  /* ── batch evaluation ───────────────────────────────────────────────── */
+  function evaluate(cfg) {
+    const n = cfg.n || 400;
+    const base = cfg.seedBase || 1;
+    const pols = cfg.policies || ["mismatch", "no_repair"];
+    const out = {};
+    pols.forEach(pol => { out[pol] = { succ: 0, ret: 0, retSq: 0, asks: 0, lost: 0, steps: 0, trans: 0 }; });
+    for (let i = 0; i < n; i++) {
+      pols.forEach(pol => {
+        const ep = new Episode({
+          seed: base + i, p: cfg.p, policy: pol, scheme: cfg.scheme || "directional",
+          loss: cfg.loss || 0, cost: cfg.cost || 0,
+          cap: cfg.cap === undefined ? Infinity : cfg.cap,
+          randomProb: cfg.randomProb === undefined ? 0.5 : cfg.randomProb,
+          size: cfg.size, goals: cfg.goals, horizon: cfg.horizon,
+          fresh: !!cfg.fresh,
+          askTable: pol === "costaware" ? cfg.askTable : null
+        }).run();
+        const a = out[pol];
+        a.succ += ep.success ? 1 : 0;
+        a.ret += ep.return;
+        a.retSq += ep.return * ep.return;
+        a.asks += ep.asks;
+        a.lost += ep.lostRequests;
+        a.steps += ep.steps;
+        a.trans += ep.delivered;
+      });
+    }
+    const res = {};
+    pols.forEach(pol => {
+      const a = out[pol];
+      res[pol] = {
+        success: a.succ / n,
+        succCI: wilsonCI(a.succ, n),
+        ret: a.ret / n,
+        retCI: meanCI(a.ret, a.retSq, n),
+        asks: a.asks / n,
+        lost: a.lost / n,
+        steps: a.steps / n,
+        transmissions: a.trans / n
+      };
+    });
+    return res;
+  }
+
+  /* calibrate the random control to the mismatch rule's mean ASK count
+     (the "approximately request-matched" control of §5.8) */
+  function calibrate(cfg) {
+    const n = cfg.n || 300;
+    const base = cfg.seedBase || 9e6;
+    let target = 0;
+    for (let i = 0; i < n; i++) {
+      target += new Episode({
+        seed: base + i, p: cfg.p, policy: "mismatch", scheme: cfg.scheme || "directional",
+        loss: cfg.loss || 0, cap: cfg.cap === undefined ? Infinity : cfg.cap,
+        size: cfg.size, goals: cfg.goals, horizon: cfg.horizon
+      }).run().asks;
+    }
+    target /= n;
+
+    let best = Infinity, bestQ = 0.5, bestActual = 0;
+    for (let q = 0; q <= 1.0001; q += 0.025) {
+      let actual = 0;
+      for (let i = 0; i < n; i++) {
+        actual += new Episode({
+          seed: base + i, p: cfg.p, policy: "random", scheme: cfg.scheme || "directional",
+          loss: cfg.loss || 0, randomProb: q,
+          size: cfg.size, goals: cfg.goals, horizon: cfg.horizon
+        }).run().asks;
+      }
+      actual /= n;
+      if (Math.abs(actual - target) < best) { best = Math.abs(actual - target); bestQ = q; bestActual = actual; }
+    }
+    return { q: bestQ, target, matched: bestActual };
+  }
+
+  /* ── sweep helpers ──────────────────────────────────────────────────── */
+  function sweepNoise(cfg) {
+    const levels = cfg.levels || [0.05, 0.10, 0.20, 0.30, 0.45];
+    return levels.map(p => {
+      const cal = calibrate({ p, n: 120, seedBase: 9e6, scheme: cfg.scheme,
+        size: cfg.size, goals: cfg.goals, horizon: cfg.horizon });
+      const r = evaluate({
+        n: cfg.n || 400, p, seedBase: 1, scheme: cfg.scheme, policies: cfg.policies,
+        randomProb: cal.q, cap: cfg.cap, size: cfg.size, goals: cfg.goals,
+        horizon: cfg.horizon, askTable: cfg.askTable
+      });
+      return { p, cal, res: r };
+    });
+  }
+  function sweepLoss(cfg) {
+    const levels = cfg.levels || [0, 0.1, 0.25, 0.5, 0.75, 0.9, 1];
+    return levels.map(r => ({
+      r,
+      res: evaluate({
+        n: cfg.n || 300, p: cfg.p, seedBase: 1, loss: r, scheme: cfg.scheme,
+        policies: cfg.policies, randomProb: cfg.randomProb, cap: cfg.cap,
+        size: cfg.size, goals: cfg.goals, horizon: cfg.horizon, askTable: cfg.askTable
+      })
+    }));
+  }
+  function sweepCost(cfg) {
+    const levels = cfg.levels || [0, 0.05, 0.1, 0.25, 0.5, 1, 2, 4, 8];
+    return levels.map(c => ({
+      cost: c,
+      res: evaluate({
+        n: cfg.n || 300, p: cfg.p, seedBase: 1, cost: c, scheme: cfg.scheme,
+        policies: cfg.policies, randomProb: cfg.randomProb, cap: cfg.cap,
+        size: cfg.size, goals: cfg.goals, horizon: cfg.horizon, askTable: cfg.askTable
+      })
+    }));
+  }
+
+  /* ── package ────────────────────────────────────────────────────────── */
+  global.CREP = {
+    GOALS_4, ARROW, DIRNAME, GOALNAME, HORIZON, CHECK_CLASSES, PAYLOAD_CLASSES,
+    stream, rint, bucket, bucket4, bucket8, schemeAlphabet, schemeCheckSymbol,
+    move, manhattan, corrupt, transmit,
+    law, collisionFraction, Episode, evaluate, calibrate,
+    sweepNoise, sweepLoss, sweepCost,
+    makeGoals, startCells, collisionQ, empirical, theoryPolicy,
+    wilsonCI, meanCI
+  };
+})(window);
+
+
+//  ═══════════════════════════════════════════════════════════════════════════
+//   ui.js — small component + helper layer shared by every view
+//  ═══════════════════════════════════════════════════════════════════════════
+(function (global) {
+  "use strict";
+  const $ = (s, r) => (r || document).querySelector(s);
+  const $$ = (s, r) => Array.from((r || document).querySelectorAll(s));
+  const el = (tag, cls, txt) => {
+    const n = document.createElement(tag);
+    if (cls) n.className = cls;
+    if (txt !== undefined) n.textContent = txt;
+    return n;
+  };
+  const esc = s => String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+
+  const fmt = {
+    pct: v => (v * 100).toFixed(1) + "%",
+    n3: v => v.toFixed(3),
+    n2: v => v.toFixed(2),
+    signed: v => (v > 0 ? "+" : "") + v.toFixed(3),
+    int: v => Math.round(v).toLocaleString(),
+    pad2: v => String(v).padStart(2, "0")
+  };
+
+  /* ── SVG icon set (inline, no network) ─────────────────────────────── */
+  const ICON = {
+    grid: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>',
+    chart: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M4 20V4"/><path d="M4 20h16"/><path d="M8 16v-5"/><path d="M13 16V7"/><path d="M18 16v-8"/></svg>',
+    sigma: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M17 5H7l6 7-6 7h10"/></svg>',
+    book: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"><path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H19v15H6.5A2.5 2.5 0 0 0 4 20.5z"/><path d="M4 20.5A2.5 2.5 0 0 1 6.5 18H19v3H6.5A2.5 2.5 0 0 1 4 20.5z"/></svg>',
+    box: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"><path d="M12 3 3 7.5v9L12 21l9-4.5v-9z"/><path d="M3 7.5 12 12l9-4.5"/><path d="M12 12v9"/></svg>',
+    play: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M8 5.5v13l11-6.5z"/></svg>',
+    pause: '<svg viewBox="0 0 24 24" fill="currentColor"><rect x="6.5" y="5" width="4" height="14" rx="1"/><rect x="13.5" y="5" width="4" height="14" rx="1"/></svg>',
+    step: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M6 5.5v13l9-6.5z"/><rect x="16.5" y="5" width="2.6" height="14" rx="1"/></svg>',
+    zap: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M13 2 4.5 13.5H11l-1 8.5 8.5-11.5H12z"/></svg>',
+    reset: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M3.5 12a8.5 8.5 0 1 0 2.6-6.1"/><path d="M3 4v5h5"/></svg>',
+    ask: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M3 12a9 9 0 0 1 9-9 9 9 0 0 1 8.5 6"/><path d="M21 4v5h-5"/><path d="M21 12a9 9 0 0 1-9 9 9 9 0 0 1-8.5-6"/><path d="M3 20v-5h5"/></svg>',
+    arrow: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h13"/><path d="M12 5.5 18.5 12 12 18.5"/></svg>',
+    download: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12"/><path d="M7 11l5 5 5-5"/><path d="M4 20h16"/></svg>',
+    eye: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z"/><circle cx="12" cy="12" r="2.8"/></svg>',
+    check: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5 10 17.5 19 7"/></svg>'
+  };
+
+  /* ── slider that paints its own filled track ────────────────────────── */
+  function bindSlider(input, onChange) {
+    const paint = () => {
+      const mn = +input.min, mx = +input.max, v = +input.value;
+      input.style.setProperty("--fill", ((v - mn) / (mx - mn) * 100) + "%");
+    };
+    paint();
+    input.addEventListener("input", () => { paint(); onChange && onChange(+input.value); });
+    input._paint = paint;
+    return input;
+  }
+  function setSlider(input, v) {
+    input.value = v;
+    if (input._paint) input._paint();
+  }
+
+  /* ── canvas with device-pixel-ratio scaling ─────────────────────────── */
+  function mountCanvas(cv, draw) {
+    const ctx = cv.getContext("2d");
+    const state = { w: 0, h: 0 };
+    function resize() {
+      const rect = cv.getBoundingClientRect();
+      const dpr = Math.min(window.devicePixelRatio || 1, 2.5);
+      const w = Math.max(rect.width, 10), h = Math.max(rect.height, 10);
+      if (state.w === w && state.h === h && cv.width) return;
+      state.w = w; state.h = h;
+      cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr);
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      draw(ctx, w, h);
+    }
+    const ro = new ResizeObserver(resize);
+    ro.observe(cv);
+    resize();
+    return {
+      redraw() { draw(ctx, state.w, state.h); },
+      ctx, state
+    };
+  }
+
+  /* ── lightweight charting ───────────────────────────────────────────── */
+  const PALETTE = ["#4c9aff", "#34d399", "#fbbf24", "#f87171", "#c084fc", "#6ee7f0", "#94a3b8"];
+
+  function axisFrame(ctx, w, h, o) {
+    const pad = o.yLabel ? Object.assign({}, o.pad, { l: Math.max(o.pad.l, 58) }) : o.pad;
+    ctx.clearRect(0, 0, w, h);
+    if (o.bg) { ctx.fillStyle = o.bg; ctx.fillRect(0, 0, w, h); }
+    const { x0, x1, y0, y1 } = o.domain;
+    const X = v => pad.l + (v - x0) / (x1 - x0) * (w - pad.l - pad.r);
+    const Y = v => h - pad.b - (v - y0) / (y1 - y0) * (h - pad.t - pad.b);
+    // gridlines
+    ctx.font = "10px " + "ui-monospace,monospace";
+    ctx.textBaseline = "middle";
+    const yTicks = o.yTicks || 5;
+    for (let i = 0; i <= yTicks; i++) {
+      const v = y0 + (y1 - y0) * i / yTicks;
+      const y = Y(v);
+      ctx.strokeStyle = o.grid || "#1c2330";
+      ctx.lineWidth = 1;
+      ctx.beginPath(); ctx.moveTo(pad.l, y + .5); ctx.lineTo(w - pad.r, y + .5); ctx.stroke();
+      ctx.fillStyle = o.tickCol || "#5c6878";
+      ctx.textAlign = "right";
+      ctx.fillText(o.yFmt ? o.yFmt(v) : v.toFixed(2), pad.l - 8, y);
+    }
+    const xTicks = o.xTicksArr;
+    if (xTicks) {
+      xTicks.forEach(v => {
+        const x = X(v);
+        ctx.strokeStyle = o.grid || "#1c2330";
+        ctx.beginPath(); ctx.moveTo(x + .5, pad.t); ctx.lineTo(x + .5, h - pad.b); ctx.stroke();
+        ctx.fillStyle = o.tickCol || "#5c6878";
+        ctx.textAlign = "center"; ctx.textBaseline = "top";
+        ctx.fillText(o.xFmt ? o.xFmt(v) : String(v), x, h - pad.b + 7);
+      });
+    }
+    if (o.xLabel) {
+      ctx.fillStyle = "#7c8898"; ctx.textAlign = "center"; ctx.textBaseline = "bottom";
+      ctx.font = "10.5px -apple-system,system-ui,sans-serif";
+      ctx.fillText(o.xLabel, pad.l + (w - pad.l - pad.r) / 2, h - 2);
+    }
+    if (o.yLabel) {
+      ctx.save();
+      ctx.translate(6, pad.t + (h - pad.t - pad.b) / 2);
+      ctx.rotate(-Math.PI / 2);
+      ctx.fillStyle = "#7c8898"; ctx.textAlign = "center"; ctx.textBaseline = "top";
+      ctx.font = "10.5px -apple-system,system-ui,sans-serif";
+      ctx.fillText(o.yLabel, 0, 0);
+      ctx.restore();
+    }
+    return { X, Y };
+  }
+
+  function lineChart(ctx, w, h, cfg) {
+    const f = axisFrame(ctx, w, h, cfg);
+    cfg.series.forEach((s, si) => {
+      if (!s.points.length) return;
+      ctx.beginPath();
+      s.points.forEach((pt, i) => {
+        const x = f.X(pt[0]), y = f.Y(pt[1]);
+        i ? ctx.lineTo(x, y) : ctx.moveTo(x, y);
+      });
+      ctx.strokeStyle = s.color || PALETTE[si];
+      ctx.lineWidth = s.width || 2;
+      ctx.lineJoin = "round"; ctx.lineCap = "round";
+      if (s.dash) ctx.setLineDash(s.dash); else ctx.setLineDash([]);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      if (s.marker !== false) {
+        s.points.forEach(pt => {
+          ctx.beginPath();
+          ctx.arc(f.X(pt[0]), f.Y(pt[1]), s.r || 3, 0, Math.PI * 2);
+          ctx.fillStyle = s.color || PALETTE[si];
+          ctx.fill();
+          if (cfg.halo !== false) {
+            ctx.strokeStyle = "#0e131a"; ctx.lineWidth = 1.6; ctx.stroke();
+          }
+        });
+      }
+    });
+    return f;
+  }
+
+  /* error bars for a series of {x, y, lo, hi} */
+  function errorBars(ctx, w, h, cfg, series) {
+    const f = axisFrame(ctx, w, h, cfg);
+    series.forEach(s => {
+      if (!s.points.length) return;
+      const col = s.color || PALETTE[0];
+      ctx.strokeStyle = col; ctx.lineWidth = 1.4; ctx.globalAlpha = .75;
+      s.points.forEach(pt => {
+        const x = f.X(pt.x);
+        ctx.beginPath(); ctx.moveTo(x, f.Y(pt.hi)); ctx.lineTo(x, f.Y(pt.lo)); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(x - 4, f.Y(pt.hi)); ctx.lineTo(x + 4, f.Y(pt.hi)); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(x - 4, f.Y(pt.lo)); ctx.lineTo(x + 4, f.Y(pt.lo)); ctx.stroke();
+      });
+      ctx.globalAlpha = 1;
+      ctx.beginPath();
+      s.points.forEach((pt, i) => {
+        const x = f.X(pt.x), y = f.Y(pt.y);
+        i ? ctx.lineTo(x, y) : ctx.moveTo(x, y);
+      });
+      ctx.strokeStyle = col; ctx.lineWidth = 2.2; ctx.lineJoin = "round"; ctx.stroke();
+      s.points.forEach(pt => {
+        ctx.beginPath(); ctx.arc(f.X(pt.x), f.Y(pt.y), 3.4, 0, Math.PI * 2);
+        ctx.fillStyle = col; ctx.fill();
+        ctx.strokeStyle = "#0e131a"; ctx.lineWidth = 1.6; ctx.stroke();
+      });
+    });
+    return f;
+  }
+
+  function barChart(ctx, w, h, cfg) {
+    /* cfg: {groups:[labels], series:[{name,values,color}], domain:{y0,y1}} */
+    const pad = cfg.yLabel ? Object.assign({}, cfg.pad, { l: Math.max(cfg.pad.l, 58), b: Math.max(cfg.pad.b, 32) }) : cfg.pad;
+    const domain = cfg.domain;
+    const X0 = pad.l, X1 = w - pad.r, Y0 = pad.t, Y1 = h - pad.b;
+    ctx.clearRect(0, 0, w, h);
+    if (cfg.bg) { ctx.fillStyle = cfg.bg; ctx.fillRect(0, 0, w, h); }
+    const Y = v => Y1 - (v - domain.y0) / (domain.y1 - domain.y0) * (Y1 - Y0);
+    ctx.font = "10px ui-monospace,monospace";
+    for (let i = 0; i <= (cfg.yTicks || 4); i++) {
+      const v = domain.y0 + (domain.y1 - domain.y0) * i / (cfg.yTicks || 4);
+      const y = Y(v);
+      ctx.strokeStyle = "#1c2330"; ctx.lineWidth = 1;
+      ctx.beginPath(); ctx.moveTo(X0, y + .5); ctx.lineTo(X1, y + .5); ctx.stroke();
+      ctx.fillStyle = "#5c6878"; ctx.textAlign = "right"; ctx.textBaseline = "middle";
+      ctx.fillText(cfg.yFmt ? cfg.yFmt(v) : v.toFixed(2), X0 - 8, y);
+    }
+    const ng = cfg.groups.length, ns = cfg.series.length;
+    const gw = (X1 - X0) / ng;
+    const bw = Math.min((gw * 0.68) / ns, 26);
+    cfg.groups.forEach((g, gi) => {
+      const cx = X0 + gw * (gi + .5);
+      cfg.series.forEach((s, si) => {
+        const v = s.values[gi];
+        const x = cx - (ns * bw) / 2 + si * bw + 1.5;
+        const y = Y(Math.max(v, domain.y0));
+        const hgt = Math.max(Y(domain.y0) - y, 0.5);
+        const grd = ctx.createLinearGradient(0, y, 0, Y(domain.y0));
+        const col = s.color;
+        grd.addColorStop(0, col);
+        grd.addColorStop(1, col + "55");
+        ctx.fillStyle = grd;
+        const r = Math.max(0, Math.min(3, (bw - 3) / 2));
+        ctx.beginPath();
+        if (ctx.roundRect && r > 0) ctx.roundRect(x, y, bw - 3, hgt, [r, r, 0, 0]);
+        else ctx.rect(x, y, bw - 3, hgt);
+        ctx.fill();
+        if (s.ci && s.ci[gi]) {
+          const [lo, hi] = s.ci[gi];
+          const clo = Math.max(domain.y0, Math.min(domain.y1, lo));
+          const chi = Math.max(domain.y0, Math.min(domain.y1, hi));
+          const ylo = Y(clo), yhi = Y(chi);
+          const wx = x + (bw - 3) / 2;
+          ctx.strokeStyle = "rgba(232,238,246,.82)";
+          ctx.lineWidth = 1.25;
+          ctx.beginPath();
+          ctx.moveTo(wx, ylo); ctx.lineTo(wx, yhi);
+          ctx.moveTo(wx - 3.5, ylo); ctx.lineTo(wx + 3.5, ylo);
+          ctx.moveTo(wx - 3.5, yhi); ctx.lineTo(wx + 3.5, yhi);
+          ctx.stroke();
+        }
+      });
+      ctx.fillStyle = "#7c8898"; ctx.textAlign = "center"; ctx.textBaseline = "top";
+      ctx.font = "10.5px -apple-system,system-ui,sans-serif";
+      ctx.fillText(g, cx, Y1 + 7);
+    });
+    if (cfg.yLabel) {
+      ctx.save(); ctx.translate(6, (Y0 + Y1) / 2); ctx.rotate(-Math.PI / 2);
+      ctx.fillStyle = "#7c8898"; ctx.textAlign = "center"; ctx.textBaseline = "top";
+      ctx.font = "10.5px -apple-system,system-ui,sans-serif";
+      ctx.fillText(cfg.yLabel, 0, 0); ctx.restore();
+    }
+  }
+
+  /* legend as DOM so it can wrap and stay crisp */
+  function legend(host, items) {
+    host.innerHTML = items.map(it =>
+      `<span style="display:inline-flex;align-items:center;gap:5px;font-size:11px;color:#8b97a8">
+        <i style="width:9px;height:9px;border-radius:2.5px;background:${it.color};display:inline-block"></i>${esc(it.name)}
+      </span>`).join("");
+  }
+
+  global.UI = { $, $$, el, esc, fmt, ICON, bindSlider, setSlider, mountCanvas, lineChart, barChart, errorBars, legend, PALETTE };
+})(window);
+
+
+// ═══════════════════════════════════════════════════════════════════════════
+//  views.js — the seven workspaces of the console
+// ═══════════════════════════════════════════════════════════════════════════
+(function (global) {
+  "use strict";
+  const C = global.CREP, U = global.UI;
+  const { $, el, fmt, ICON, esc } = U;
+
+  const SANS = "-apple-system,BlinkMacSystemFont,'Segoe UI',Inter,Roboto,sans-serif";
+  const MONO = "ui-monospace,SFMono-Regular,Menlo,Consolas,monospace";
+  const AXIS = { bg: "#0e1219", grid: "#1b222e", tickCol: "#5c6878" };
+
+  const SERIES_COLOR = {
+    mismatch: "#34d399",
+    no_repair: "#7c8898",
+    random: "#fbbf24",
+    capped: "#4c9aff",
+    oracle: "#c084fc",
+    costaware: "#6ee7f0",
+    once: "#f87171",
+    first_flag: "#fb923c"
+  };
+  const POLICY_LABEL = {
+    mismatch: "Mismatch rule",
+    no_repair: "No repair",
+    random: "Random (matched)",
+    capped: "Capped repair",
+    oracle: "Privileged oracle",
+    costaware: "Cost-aware (theory)",
+    once: "Ask once",
+    first_flag: "First flag only"
+  };
+
+  // ── shared little builders ──────────────────────────────────────────────
+  function tile(k, v, d, cls) {
+    return `<div class="tile ${cls || ""}"><div class="k">${esc(k)}</div><div class="v">${v}</div>${d ? `<div class="d">${d}</div>` : ""}</div>`;
+  }
+  function card(title, hint) {
+    const c = el("div", "card");
+    const h = el("div", "card-h");
+    h.innerHTML = `<div class="ttl">${esc(title)}</div>${hint ? `<div class="hint">${hint}</div>` : ""}`;
+    const b = el("div", "card-b");
+    c.appendChild(h); c.appendChild(b);
+    return { root: c, body: b, header: h };
+  }
+  function chartBox(height, legendItems) {
+    const wrap = el("div");
+    const cv = el("canvas");
+    cv.style.width = "100%";
+    cv.style.height = height + "px";
+    cv.style.display = "block";
+    wrap.appendChild(cv);
+    let lg = null;
+    if (legendItems) {
+      lg = el("div");
+      lg.style.cssText = "display:flex;gap:14px;flex-wrap:wrap;margin-top:8px;padding-left:44px";
+      wrap.appendChild(lg);
+    }
+    return { wrap, cv, legend: lg };
+  }
+  function mountChart(box, drawFn) {
+    const m = U.mountCanvas(box.cv, (ctx, w, h) => drawFn(ctx, w, h));
+    box._m = m;
+    return m;
+  }
+  function table(cols, rows, opts) {
+    const t = el("table");
+    const thead = el("thead");
+    thead.innerHTML = "<tr>" + cols.map(c => `<th>${esc(c)}</th>`).join("") + "</tr>";
+    const tb = el("tbody");
+    rows.forEach(r => {
+      const tr = el("tr");
+      if (r.__hl) tr.className = "hl";
+      const cells = r.cells || r;
+      cells.forEach((c, i) => {
+        const td = el("td");
+        if (c && typeof c === "object") { td.innerHTML = c.html; }
+        else td.textContent = c;
+        tr.appendChild(td);
+      });
+      tb.appendChild(tr);
+    });
+    t.appendChild(thead); t.appendChild(tb);
+    return t;
+  }
+  const note = html => `<div class="note">${html}</div>`;
+  const tag = (txt, cls) => `<span class="tag ${cls}">${esc(txt)}</span>`;
+
+  function chunked(total, chunk, work, onProgress) {
+    return new Promise(resolve => {
+      let done = 0;
+      function tick() {
+        const end = Math.min(done + chunk, total);
+        work(done, end);
+        done = end;
+        if (onProgress) onProgress(done / total);
+        if (done < total) setTimeout(tick, 0);
+        else resolve();
+      }
+      tick();
+    });
+  }
+
+  // ════════════════════════════════════════════════════════════════════════
+  //  VIEW 1 — OVERVIEW
+  // ════════════════════════════════════════════════════════════════════════
+  function viewOverview(root) {
+    root.innerHTML = `
+      <div class="hero">
+        <div style="display:flex;align-items:flex-start;gap:16px;flex-wrap:wrap">
+          <div style="flex:1;min-width:320px">
+            <div style="font-size:10.5px;font-weight:650;letter-spacing:.12em;text-transform:uppercase;color:var(--accent-2);margin-bottom:7px;opacity:.9">
+              Research project · implementation artefact
+            </div>
+            <h2 style="font-size:24px;font-weight:700;letter-spacing:-.025em;line-height:1.22">
+              When is a request for retransmission worth the cost?
+            </h2>
+            <p style="color:var(--ink-2);font-size:13.5px;margin-top:8px;max-width:70ch;line-height:1.65">
+              A receiver-initiated repair protocol (CReP) for cooperative agents communicating over a noisy channel.
+              A sender transmits a goal payload and a position-dependent directional check; the receiver decides each
+              step whether to <b style="color:var(--ink)">move on the stored message</b> or
+              <b style="color:var(--ink)">spend the step asking</b> for a fresh copy.
+            </p>
+          </div>
+          <div class="btn-row" style="padding-top:24px">
+            <button class="btn primary" data-goto="session">${ICON.play} Open live session</button>
+            <button class="btn" data-goto="experiments">${ICON.chart} Run benchmark</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="tiles" id="ov-tiles" style="margin-bottom:16px">
+        ${tile("Repair success", "…", "computing", "acc")}
+        ${tile("No-repair success", "…", "computing")}
+        ${tile("Absolute gain", "…", "computing", "good")}
+        ${tile("Requests / episode", "…", "computing")}
+      </div>
+
+      <div class="grid2">
+        <div class="card">
+          <div class="card-h"><div class="ttl">Success as noise rises</div>
+            <div class="hint">900 episodes per point · directional check</div></div>
+          <div class="card-b" id="ov-chart"></div>
+        </div>
+        <div class="card">
+          <div class="card-h"><div class="ttl">What this console demonstrates</div></div>
+          <div class="card-b" id="ov-claims"></div>
+        </div>
+      </div>
+
+      <div class="card" style="margin-top:16px">
+        <div class="card-h"><div class="ttl">Report numbers reproduced by this build</div>
+          <div class="hint">live computation, not transcription</div></div>
+        <div class="card-b" id="ov-repro"></div>
+      </div>`;
+
+    root.querySelectorAll("[data-goto]").forEach(b =>
+      b.addEventListener("click", () => global.APP.go(b.dataset.goto)));
+
+    // quick evaluation for the tiles
+    const cal = C.calibrate({ p: 0.20, n: 150, seedBase: 9e6 });
+    const res = C.evaluate({
+      n: 1500, p: 0.20, policies: ["mismatch", "no_repair", "random"], randomProb: cal.q
+    });
+    const g = res.mismatch.success - res.no_repair.success;
+    document.getElementById("ov-tiles").innerHTML =
+      tile("Repair success", fmt.pct(res.mismatch.success), "p = 0.20 · mismatch rule", "acc") +
+      tile("No-repair success", fmt.pct(res.no_repair.success), "persistent message, no requests") +
+      tile("Absolute gain", "+" + (g * 100).toFixed(1) + " pp", "same episodes, same seeds", "good") +
+      tile("Requests / episode", fmt.n2(res.mismatch.asks), "random control: " + fmt.n2(res.random.asks));
+
+    // noise sweep chart
+    const box = chartBox(252, true);
+    document.getElementById("ov-chart").appendChild(box.wrap);
+    const levels = [0.05, 0.10, 0.20, 0.30, 0.45];
+    const data = levels.map(p => {
+      const cl = C.calibrate({ p, n: 90, seedBase: 9e6 });
+      const r = C.evaluate({ n: 900, p, policies: ["mismatch", "no_repair", "random"], randomProb: cl.q });
+      return { p, r };
+    });
+    U.legend(box.legend, [
+      { name: "Mismatch rule", color: SERIES_COLOR.mismatch },
+      { name: "Random control", color: SERIES_COLOR.random },
+      { name: "No repair", color: SERIES_COLOR.no_repair }
+    ]);
+    const draw = (ctx, w, h) => U.lineChart(ctx, w, h, Object.assign({}, AXIS, {
+      pad: { l: 46, r: 16, t: 14, b: 34 },
+      domain: { x0: 0.03, x1: 0.47, y0: 0.5, y1: 1.0 },
+      xTicksArr: [0.05, 0.15, 0.25, 0.35, 0.45],
+      yTicks: 5,
+      xFmt: v => v.toFixed(2),
+      yFmt: v => v.toFixed(2),
+      xLabel: "forward noise p",
+      yLabel: "success rate",
+      series: [
+        { color: SERIES_COLOR.mismatch, points: data.map(d => [d.p, d.r.mismatch.success]) },
+        { color: SERIES_COLOR.random, points: data.map(d => [d.p, d.r.random.success]), dash: [4, 3] },
+        { color: SERIES_COLOR.no_repair, points: data.map(d => [d.p, d.r.no_repair.success]), dash: [2, 3] }
+      ]
+    }));
+    mountChart(box, draw);
+
+    document.getElementById("ov-claims").innerHTML = `
+      <div style="display:flex;flex-direction:column;gap:11px">
+        ${claimRow("1", "The flag is a cue, not a verdict",
+          "At p = 0.20, a mismatch implies a <b>50.8%</b> chance that the payload is wrong; no mismatch implies <b>5.2%</b>. The receiver always acts under uncertainty.", "b")}
+        ${claimRow("2", "Placement beats quantity",
+          "The mismatch rule concentrates requests on suspect messages. A request-matched random control asks a similar number of times and performs worse.", "g")}
+        ${claimRow("3", "Unbounded retrying can be worse than silence",
+          "With a dead return channel, an uncapped policy burns the horizon on undeliverable requests. A 3-request cap restores baseline performance.", "a")}
+        ${claimRow("4", "The cost threshold is conditional",
+          "Repair stops paying above an in-sample crossover of 6.210 reward units per request at p = 0.20, but only 2.993 at p = 0.45 (Report §6.5, Table 4).", "n")}
+      </div>`;
+
+    // report-vs-live reconciliation
+    const rowsReport = [
+      ["No repair, p = 0.20", ".796 ± .024", fmt.n3(res.no_repair.success)],
+      ["Mismatch rule, p = 0.20", ".947 ± .016", fmt.n3(res.mismatch.success)],
+      ["Random control, p = 0.20", ".870 (.504 asks)", `${fmt.n3(res.random.success)} (${fmt.n2(res.random.asks)} asks)`],
+      ["No repair, p = 0.05", ".949", fmt.n3(data[0].r.no_repair.success)],
+      ["Mismatch rule, p = 0.45", ".801", fmt.n3(data[4].r.mismatch.success)]
+    ];
+    document.getElementById("ov-repro").appendChild(table(
+      ["Configuration", "Sem-IV Report (Table 2)", "This console"], rowsReport));
+    document.getElementById("ov-repro").insertAdjacentHTML("beforeend", note(
+      "Differences are sampling spread, not implementation drift: the Semester IV report aggregates eight 200-episode batches " +
+      "(1 600 episodes, Table 2), this page draws a single batch of 1 500. Cited RL, guided joint-learning, and MPE2 results " +
+      "(Tables 1, 6, 7 &amp; 9) are documented in <b>Method notes</b>."));
+  }
+
+  function claimRow(n, title, body, cls) {
+    return `<div style="display:flex;gap:10px">
+      <div style="flex:0 0 auto;width:19px;height:19px;border-radius:6px;background:var(--surface-3);
+        display:grid;place-items:center;font:650 10.5px var(--mono);color:var(--dim);margin-top:1px">${n}</div>
+      <div><div style="font-size:12.5px;font-weight:600;margin-bottom:2px">${title} ${tag(cls === "g" ? "supported" : cls === "a" ? "conditional" : cls === "b" ? "measured" : "analysed", cls)}</div>
+      <div style="font-size:11.8px;color:var(--dim);line-height:1.6">${body}</div></div></div>`;
+  }
+
+  // ════════════════════════════════════════════════════════════════════════
+  //  VIEW 2 — LIVE SESSION
+  // ════════════════════════════════════════════════════════════════════════
+  function viewSession(root) {
+    root.innerHTML = `
+      <div style="display:flex;gap:16px;flex-wrap:wrap;align-items:center;margin-bottom:16px">
+        <div style="flex:1;min-width:260px">
+          <div style="font-size:15px;font-weight:650;letter-spacing:-.01em">Live session</div>
+          <div style="font-size:12px;color:var(--dim);margin-top:2px">
+            Every draw is seeded — the same seed always yields the same episode.
+          </div>
+        </div>
+        <div class="btn-row">
+          <button class="btn primary" id="ss-play">${ICON.play}<span>Play</span></button>
+          <button class="btn" id="ss-step">${ICON.step} Episode</button>
+          <button class="btn" id="ss-batch">${ICON.zap} Run 100</button>
+          <button class="btn ghost" id="ss-reset">${ICON.reset} Reset</button>
+        </div>
+      </div>
+
+      <div style="display:grid;grid-template-columns:minmax(0,672px) 368px;gap:16px;align-items:start" class="ss-grid">
+        <div>
+          <div class="card">
+            <div class="card-h">
+              <div class="ttl">Environment · <span id="ss-board">8 × 8, four corner landmarks</span></div>
+              <div class="hint" id="ss-seed">seed —</div>
+            </div>
+            <div class="card-b" style="padding:12px">
+              <div id="ss-canvas" style="position:relative"></div>
+              <div style="display:flex;gap:16px;flex-wrap:wrap;margin-top:11px;font-size:11px;color:var(--dim)">
+                <span><i style="display:inline-block;width:9px;height:9px;border-radius:50%;background:#4c9aff;vertical-align:middle"></i> receiver</span>
+                <span><i style="display:inline-block;width:9px;height:9px;border-radius:50%;background:#34d399;vertical-align:middle"></i> true goal</span>
+                <span><i style="display:inline-block;width:9px;height:9px;border-radius:2px;background:#c084fc;vertical-align:middle"></i> stored payload target</span>
+                <span><i style="display:inline-block;width:9px;height:2px;background:rgba(76,154,255,.6);vertical-align:middle"></i> trajectory</span>
+              </div>
+            </div>
+          </div>
+
+          <div class="tiles" id="ss-tiles" style="margin-top:16px;grid-template-columns:repeat(3,1fr)"></div>
+
+          <div class="card" style="margin-top:16px">
+            <div class="card-h"><div class="ttl">Running success rate</div>
+              <div class="hint" id="ss-n">n = 0 episodes</div></div>
+            <div class="card-b" id="ss-trace"></div>
+          </div>
+        </div>
+
+        <div>
+          <div class="card">
+            <div class="card-h"><div class="ttl">Channel &amp; policy</div></div>
+            <div class="card-b" id="ss-controls"></div>
+          </div>
+
+          <div class="card" style="margin-top:16px">
+            <div class="card-h"><div class="ttl">Receiver belief</div>
+              <div class="hint" id="ss-truth">truth hidden</div></div>
+            <div class="card-b" id="ss-belief"></div>
+          </div>
+
+          <div class="card" style="margin-top:16px" id="ss-manual-card" hidden>
+            <div class="card-h"><div class="ttl">Your turn — you are the receiver</div></div>
+            <div class="card-b">
+              <div style="display:flex;gap:8px">
+                <button class="btn primary" id="ss-move" style="flex:1;padding:11px">Move on message</button>
+                <button class="btn" id="ss-ask" style="flex:1;padding:11px">Spend step asking</button>
+              </div>
+              <div style="font-size:11px;color:var(--dim);margin-top:9px;line-height:1.55">
+                You see position, payload, check and the flag — never the true goal. Optimise return, not just success.
+              </div>
+            </div>
+          </div>
+
+          <div class="card" style="margin-top:16px">
+            <div class="card-h"><div class="ttl">Decision log</div></div>
+            <div class="card-b" style="padding:10px">
+              <div id="ss-log" style="font:11.5px/1.6 var(--mono);max-height:196px;overflow:auto;color:var(--dim)"></div>
+            </div>
+          </div>
+        </div>
+      </div>`;
+
+    // ── state ────────────────────────────────────────────────────────────
+    const S = {
+      p: 0.20, loss: 0, cost: 0, scheme: "directional", policy: "mismatch",
+      fresh: false,
+      speed: 6, playing: false, timer: null,
+      ep: null, cursor: 0, counter: 0,
+      noRep: [], repair: [], randomProb: 0.5, askTable: null, manual: false
+    };
+
+    // ── controls ─────────────────────────────────────────────────────────
+    const ctl = document.getElementById("ss-controls");
+    ctl.innerHTML = `
+      <div class="field"><label>Forward noise <i>p</i></label>
+        <div class="ctl"><input type="range" id="c-p" min="0" max="0.6" step="0.01" value="0.20">
+        <span class="num" id="c-p-v">0.20</span></div></div>
+      <div class="field"><label>Return loss <i>r</i></label>
+        <div class="ctl"><input type="range" id="c-loss" min="0" max="1" step="0.05" value="0">
+        <span class="num" id="c-loss-v">0.00</span></div></div>
+      <div class="field"><label>Cost per ask <i>λq</i></label>
+        <div class="ctl"><input type="range" id="c-cost" min="0" max="8" step="0.25" value="0">
+        <span class="num" id="c-cost-v">0.00</span></div></div>
+      <div class="field"><label>Check design</label>
+        <select id="c-scheme">
+          <option value="directional">Directional (5-symbol)</option>
+          <option value="dir8">Directional (8-octant)</option>
+          <option value="dir4">Directional (4-symbol)</option>
+          <option value="parity">Parity (1-bit)</option>
+          <option value="none">None (control)</option>
+        </select></div>
+      <div class="field"><label>Repair policy</label>
+        <select id="c-policy">
+          <option value="mismatch">Mismatch rule</option>
+          <option value="capped">Mismatch, capped at 3</option>
+          <option value="first_flag">First flag only</option>
+          <option value="once">Ask once (step 0)</option>
+          <option value="random">Random (calibrated)</option>
+          <option value="costaware">Cost-aware (theory)</option>
+          <option value="no_repair">No repair</option>
+          <option value="oracle">Privileged oracle</option>
+          <option value="manual">You are the receiver</option>
+        </select></div>
+      <div class="field"><label>Message mode</label>
+        <select id="c-fresh">
+          <option value="0">Persistent (cached)</option>
+          <option value="1">Fresh-per-step (null test)</option>
+        </select></div>
+      <div class="field"><label>Playback speed</label>
+        <div class="ctl"><input type="range" id="c-speed" min="1" max="24" step="1" value="6">
+        <span class="num" id="c-speed-v">6/s</span></div></div>
+      <div class="field" style="padding-top:8px"><label class="switch">
+        <input type="checkbox" id="c-reveal"><span class="track"></span>
+        <span>Reveal ground truth</span></label>
+        <span class="tag n">examiner view</span></div>`;
+
+    const c = {
+      p: document.getElementById("c-p"), loss: document.getElementById("c-loss"),
+      cost: document.getElementById("c-cost"), speed: document.getElementById("c-speed"),
+      scheme: document.getElementById("c-scheme"), policy: document.getElementById("c-policy"),
+      fresh: document.getElementById("c-fresh"),
+      reveal: document.getElementById("c-reveal")
+    };
+    U.bindSlider(c.p, v => { S.p = v; document.getElementById("c-p-v").textContent = v.toFixed(2); recalc(); resetRun(); });
+    U.bindSlider(c.loss, v => { S.loss = v; document.getElementById("c-loss-v").textContent = v.toFixed(2); recalc(); resetRun(); });
+    U.bindSlider(c.cost, v => { S.cost = v; document.getElementById("c-cost-v").textContent = v.toFixed(2); recalc(); resetRun(); });
+    U.bindSlider(c.speed, v => { S.speed = v; document.getElementById("c-speed-v").textContent = v + "/s"; if (S.playing) loop(); });
+    c.scheme.addEventListener("change", e => { S.scheme = e.target.value; recalc(); resetRun(); });
+    c.fresh.addEventListener("change", e => { S.fresh = e.target.value === "1"; recalc(); resetRun(); });
+    c.policy.addEventListener("change", e => {
+      S.policy = e.target.value;
+      S.manual = S.policy === "manual";
+      document.getElementById("ss-manual-card").hidden = !S.manual;
+      document.getElementById("ss-play").disabled = S.manual;
+      document.getElementById("ss-step").disabled = S.manual;
+      setPlaying(false);
+      recalc(); resetRun();
+    });
+    c.reveal.addEventListener("change", () => { drawBoard(); renderBelief(); });
+
+    // ── canvas ───────────────────────────────────────────────────────────
+    const host = document.getElementById("ss-canvas");
+    const cv = el("canvas");
+    cv.style.width = "100%"; cv.style.aspectRatio = "1 / 1"; cv.style.display = "block";
+    host.appendChild(cv);
+    const boardBox = { cv };
+
+    function boardDraw(ctx, w, H) {
+      const size = 8;
+      const cell = Math.min(w, H) / size;
+      const h = cell * size, ww = cell * size;
+      ctx.clearRect(0, 0, w, H);
+      const grd = ctx.createLinearGradient(0, 0, ww, h);
+      grd.addColorStop(0, "#0f141c"); grd.addColorStop(1, "#0b0f15");
+      ctx.fillStyle = grd; ctx.fillRect(0, 0, ww, h);
+      ctx.strokeStyle = "#1b222e"; ctx.lineWidth = 1;
+      for (let i = 0; i <= size; i++) {
+        ctx.beginPath(); ctx.moveTo(i * cell + .5, 0); ctx.lineTo(i * cell + .5, h); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(0, i * cell + .5); ctx.lineTo(ww, i * cell + .5); ctx.stroke();
+      }
+      const ep = S.ep, reveal = c.reveal.checked;
+      const G = C.GOALS_4;
+      G.forEach((g, i) => {
+        const x = (g[0] + .5) * cell, y = (g[1] + .5) * cell;
+        const isTrue = ep && ep.goal === i;
+        const show = reveal && isTrue;
+        ctx.beginPath(); ctx.arc(x, y, cell * .29, 0, Math.PI * 2);
+        ctx.fillStyle = show ? "rgba(52,211,153,.16)" : "rgba(76,154,255,.06)";
+        ctx.fill();
+        ctx.strokeStyle = show ? "#34d399" : "#242c38";
+        ctx.lineWidth = 2; ctx.stroke();
+        ctx.fillStyle = show ? "#5eead4" : "#46525f";
+        ctx.font = `600 ${cell * .2}px ${SANS}`;
+        ctx.textAlign = "center"; ctx.textBaseline = "middle";
+        ctx.fillText("G" + (i + 1), x, y);
+      });
+      if (!ep) return;
+
+      if (ep.trail.length > 1) {
+        ctx.beginPath();
+        ep.trail.forEach((q, i) => {
+          const x = (q[0] + .5) * cell, y = (q[1] + .5) * cell;
+          i ? ctx.lineTo(x, y) : ctx.moveTo(x, y);
+        });
+        ctx.strokeStyle = "rgba(76,154,255,.45)"; ctx.lineWidth = 2.5;
+        ctx.lineJoin = "round"; ctx.lineCap = "round"; ctx.stroke();
+      }
+
+      // stored payload target marker
+      if (!ep.done && ep.policy !== "oracle" && ep.payload !== undefined) {
+        const t = C.GOALS_4[ep.payload];
+        const tx = (t[0] + .5) * cell, ty = (t[1] + .5) * cell;
+        const rx = (ep.pos[0] + .5) * cell, ry = (ep.pos[1] + .5) * cell;
+        ctx.strokeStyle = "rgba(192,132,252,.5)"; ctx.lineWidth = 1.5;
+        ctx.setLineDash([4, 4]);
+        ctx.beginPath(); ctx.moveTo(rx, ry); ctx.lineTo(tx, ty); ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.beginPath(); ctx.arc(tx, ty, cell * .17, 0, Math.PI * 2);
+        ctx.strokeStyle = "rgba(192,132,252,.85)"; ctx.lineWidth = 2; ctx.stroke();
+      }
+
+      const rx = (ep.pos[0] + .5) * cell, ry = (ep.pos[1] + .5) * cell;
+      ctx.beginPath(); ctx.arc(rx, ry, cell * .26, 0, Math.PI * 2);
+      ctx.fillStyle = ep.done ? (ep.success ? "#34d399" : "#f87171") : "#4c9aff";
+      ctx.fill();
+      ctx.strokeStyle = "#0a0e13"; ctx.lineWidth = 2.5; ctx.stroke();
+      ctx.fillStyle = "#06121f";
+      ctx.font = `700 ${cell * .23}px ${SANS}`;
+      ctx.textAlign = "center"; ctx.textBaseline = "middle";
+      ctx.fillText("R", rx, ry);
+
+      if (ep.done) {
+        ctx.fillStyle = ep.success ? "#34d399" : "#f87171";
+        ctx.font = `650 ${Math.max(11, cell * .22)}px ${SANS}`;
+        ctx.textAlign = "left"; ctx.textBaseline = "top";
+        ctx.fillText(ep.success ? "reached goal · +1 reward" : "horizon exhausted", 12, 11);
+      }
+    }
+    const boardChart = U.mountCanvas(cv, boardDraw);
+    function drawBoard() { boardChart.redraw(); }
+
+    // ── trace chart ──────────────────────────────────────────────────────
+    const traceBox = { cv: el("canvas") };
+    traceBox.cv.style.width = "100%"; traceBox.cv.style.height = "168px"; traceBox.cv.style.display = "block";
+    document.getElementById("ss-trace").appendChild(traceBox.cv);
+    const traceChart = U.mountCanvas(traceBox.cv, (ctx, w, h) => {
+      const cum = a => { let t = 0; return a.map((v, i) => (t += v) / (i + 1)); };
+      const n = Math.max(S.repair.length, 1);
+      const xmax = Math.max(n, 40);
+      const F = (ctx, w, h) => 0;
+      ctx.clearRect(0, 0, w, h);
+      ctx.fillStyle = "#0e1219"; ctx.fillRect(0, 0, w, h);
+      const pad = { l: 42, r: 14, t: 10, b: 24 };
+      const X = i => pad.l + (i + 1) / xmax * (w - pad.l - pad.r);
+      const Y = v => h - pad.b - v * (h - pad.t - pad.b);
+      [0, .25, .5, .75, 1].forEach(v => {
+        ctx.strokeStyle = "#1b222e"; ctx.lineWidth = 1;
+        ctx.beginPath(); ctx.moveTo(pad.l, Y(v) + .5); ctx.lineTo(w - pad.r, Y(v) + .5); ctx.stroke();
+        ctx.fillStyle = "#5c6878"; ctx.font = "9.5px " + MONO;
+        ctx.textAlign = "right"; ctx.textBaseline = "middle";
+        ctx.fillText(v.toFixed(2), pad.l - 7, Y(v));
+      });
+      [["#34d399", S.repair], ["#7c8898", S.noRep]].forEach(([col, arr]) => {
+        if (!arr.length) return;
+        const cs = cum(arr);
+        ctx.beginPath();
+        cs.forEach((v, i) => { const x = X(i), y = Y(v); i ? ctx.lineTo(x, y) : ctx.moveTo(x, y); });
+        ctx.strokeStyle = col; ctx.lineWidth = 2; ctx.lineJoin = "round"; ctx.stroke();
+      });
+      if (S.repair.length) {
+        const cm = cum(S.repair), nm = cum(S.noRep);
+        const a = cm[cm.length - 1], b = nm[nm.length - 1];
+        ctx.font = "600 10.5px " + MONO;
+        ctx.textAlign = "left"; ctx.textBaseline = "middle";
+        ctx.fillStyle = "#34d399"; ctx.fillText(a.toFixed(3), Math.min(X(S.repair.length - 1) + 6, w - 40), Y(a));
+        ctx.fillStyle = "#7c8898"; ctx.fillText(b.toFixed(3), Math.min(X(S.repair.length - 1) + 6, w - 40), Y(b));
+      }
+    });
+    function drawTrace() {
+      traceChart.redraw();
+      document.getElementById("ss-n").textContent = "n = " + S.repair.length + " episodes";
+    }
+
+    // ── belief panel ─────────────────────────────────────────────────────
+    function renderBelief() {
+      const ep = S.ep;
+      const box = document.getElementById("ss-belief");
+      const L = C.law(S.p, S.scheme);
+      if (!ep) { box.innerHTML = ""; return; }
+      const reveal = c.reveal.checked;
+      const settled = ep.done || reveal;
+      const arrow = S.scheme === "parity"
+        ? (x => x < 0 ? "—" : ["even", "odd"][x])
+        : (x => x < 0 ? "—" : C.ARROW[x] + " " + C.DIRNAME[x]);
+      const row = (k, v, col) =>
+        `<div style="display:flex;justify-content:space-between;gap:8px;padding:5px 0;border-bottom:1px solid var(--line-soft);font-size:12px">
+          <span style="color:var(--dim)">${k}</span><b style="font-family:var(--mono);font-size:11.5px;color:${col || "var(--ink)"}">${v}</b></div>`;
+      const hasCheck = S.scheme !== "none";
+      const verdict = !hasCheck ? (() => {
+        const s = `<div style="padding:8px;border-radius:8px;text-align:center;font-size:12px;font-weight:600;
+          background:#1a2029;color:var(--dim);border:1px solid var(--line)">no check transmitted — flag always 0</div>`;
+        return s;
+      })() : ep.flag
+        ? `<div style="padding:8px;border-radius:8px;text-align:center;font-size:12px;font-weight:650;
+            background:var(--red-dim);color:var(--red);border:1px solid rgba(248,113,113,.35)">MISMATCH · check rejects payload</div>`
+        : `<div style="padding:8px;border-radius:8px;text-align:center;font-size:12px;font-weight:650;
+            background:var(--green-dim);color:var(--green);border:1px solid rgba(52,211,153,.35)">MATCH · check consistent</div>`;
+
+      box.innerHTML =
+        row("Payload received", "G" + (ep.payload + 1) + (settled ? (ep.wrong ? " ✗" : " ✓") : ""),
+            settled ? (ep.wrong ? "var(--red)" : "var(--green)") : "var(--ink)") +
+        (hasCheck ? row("Check received", arrow(ep.checksum)) : "") +
+        (hasCheck && S.scheme === "directional" ? row("Implied by payload", arrow(ep.expected), "var(--dim)") : "") +
+        (hasCheck && S.scheme === "parity" ? row("Implied by payload", arrow(ep.expected), "var(--dim)") : "") +
+        `<div style="margin:9px 0">${verdict}</div>` +
+        `<div style="display:flex;gap:8px">
+          <div style="flex:1;background:var(--surface-3);border:1px solid var(--line);border-radius:8px;padding:7px 9px">
+            <div style="font-size:10px;color:var(--dim)">P(wrong | flag)</div>
+            <div style="font:650 15px var(--mono)">${fmt.n3(L.b1)}</div></div>
+          <div style="flex:1;background:var(--surface-3);border:1px solid var(--line);border-radius:8px;padding:7px 9px">
+            <div style="font-size:10px;color:var(--dim)">P(wrong | no flag)</div>
+            <div style="font:650 15px var(--mono)">${fmt.n3(L.b0)}</div></div>
+        </div>`;
+      document.getElementById("ss-truth").textContent = settled ? "truth revealed" : "truth hidden";
+    }
+
+    // ── tiles ────────────────────────────────────────────────────────────
+    function renderTiles() {
+      const ep = S.ep;
+      const seedBadge = document.getElementById("ss-seed");
+      if (seedBadge && ep) seedBadge.textContent = "episode " + ep.id + " · seed " + ep.id;
+      const cum = a => a.length ? a.reduce((x, y) => x + y, 0) / a.length : 0;
+      document.getElementById("ss-tiles").innerHTML =
+        tile("Step", ep ? ep.steps + " / 30" : "—", "horizon 30") +
+        tile("Asks this episode", ep ? ep.asks : "—", ep && ep.asks ? "lost: " + ep.lostRequests : "none") +
+        tile("Episode return", ep ? ep.return.toFixed(2) : "—",
+          ep && ep.success ? "reached goal" : "running", ep && ep.done ? (ep.success ? "good" : "bad") : "") +
+        tile("Repair arm", fmt.pct(cum(S.repair)), "across " + S.repair.length + " eps", "acc") +
+        tile("No-repair arm", fmt.pct(cum(S.noRep)), "same seeds") +
+        tile("Gap", S.repair.length ? "+" + ((cum(S.repair) - cum(S.noRep)) * 100).toFixed(1) + " pp" : "—",
+          "repair − baseline", "good");
+    }
+
+    // ── log ──────────────────────────────────────────────────────────────
+    function log(html, cls) {
+      const box = document.getElementById("ss-log");
+      const d = el("div");
+      d.style.cssText = "padding:1px 0;border-bottom:1px solid rgba(255,255,255,.02)";
+      if (cls) d.style.color = cls;
+      d.innerHTML = html;
+      box.insertBefore(d, box.firstChild);
+      while (box.childNodes.length > 80) box.removeChild(box.lastChild);
+    }
+
+    // ── episode driving ──────────────────────────────────────────────────
+    function askTableFor() {
+      return S.policy === "costaware" ? C.theoryPolicy(S.p, S.cost, { scheme: S.scheme, loss: S.loss }).ask : null;
+    }
+    function mkEpisode(id) {
+      return new C.Episode({
+        seed: id, p: S.p, policy: S.policy === "manual" ? "no_repair" : S.policy,
+        scheme: S.scheme, loss: S.loss, cost: S.cost, fresh: S.fresh,
+        cap: 3, randomProb: S.randomProb, askTable: askTableFor(), verbose: true
+      });
+    }
+    function recalc() {
+      const cal = C.calibrate({ p: S.p, n: 90, seedBase: 9e6, scheme: S.scheme });
+      S.randomProb = cal.q;
+      S.askTable = askTableFor();
+    }
+    function resetRun() {
+      S.noRep = []; S.repair = []; S.counter = 0;
+      S.ep = mkEpisode(1);
+      document.getElementById("ss-log").innerHTML = "";
+      log(`<span style="color:#8b97a8">session reset · p=${S.p.toFixed(2)} r=${S.loss.toFixed(2)} ` +
+          `λ=${S.cost.toFixed(2)} · ${S.policy}</span>`);
+      if (S.policy === "random") log(`random control calibrated to ${(S.randomProb * 100).toFixed(0)}% per step`);
+      renderTiles(); renderBelief(); drawBoard(); drawTrace();
+    }
+
+    function advance(forceAsk) {
+      const ep = S.ep;
+      if (ep.done) {
+        // score both arms on the same scenario seeds
+        const base = new C.Episode({
+          seed: ep.id + 5e6, p: S.p, policy: "no_repair", scheme: S.scheme,
+          loss: S.loss, cost: S.cost, fresh: S.fresh
+        }).run();
+        S.repair.push(ep.success ? 1 : 0);
+        S.noRep.push(base.success ? 1 : 0);
+        S.counter++;
+        S.ep = mkEpisode(S.counter + 1);
+        return "new";
+      }
+      const ev = ep.step(forceAsk);
+      const stamp = `<span style="color:#46525f">${String(ev.steps).padStart(2, "0")}</span> `;
+      if (ev.kind === "rx") {
+        log(stamp + `<span style="color:#8b97a8">rx</span> payload G${ev.payload + 1} · check ${C.ARROW[ev.checksum] || ev.checksum} · flag ${ev.flag}`);
+      } else if (ev.kind === "lost") {
+        log(stamp + `<span style="color:#fbbf24">ask → LOST</span> message unchanged, step consumed`, "#fbbf24");
+      } else if (ev.kind === "refresh") {
+        log(stamp + `<span style="color:#4c9aff">ask → delivered</span> payload G${ev.payload + 1}` +
+            (ev.wrong ? " <span style='color:#f87171'>(still wrong)</span>" : " <span style='color:#34d399'>(correct)</span>") +
+            ` · flag ${ev.flag}`);
+      } else if (ev.kind === "move") {
+        log(stamp + `<span style="color:#7c8898">move</span> ${ev.from[0]},${ev.from[1]} → ${ev.to[0]},${ev.to[1]} · d=${ev.dist} · r=${ev.reward.toFixed(3)}`);
+      }
+      if (ep.done) {
+        log(`<span style="color:${ep.success ? "#34d399" : "#f87171"}">${ep.success ? "✓ success" : "✗ failed"}</span> ` +
+            `in ${ep.steps} steps · ${ep.asks} asks · return ${ep.return.toFixed(2)}`,
+            ep.success ? "#34d399" : "#f87171");
+      }
+      return ev.kind;
+    }
+
+    function loop() {
+      if (S.timer) clearInterval(S.timer);
+      S.timer = setInterval(() => {
+        if (!S.playing) return;
+        const r = advance();
+        if (r === "new") { renderTiles(); renderBelief(); drawBoard(); drawTrace(); log("<hr style='border:0;border-top:1px dashed #232a36;margin:4px 0'>"); S.ep.step; advance(); }
+        renderTiles(); renderBelief(); drawBoard(); drawTrace();
+      }, 1000 / S.speed);
+    }
+    function setPlaying(v) {
+      S.playing = v;
+      document.getElementById("ss-play").innerHTML = v ? ICON.pause + "<span>Pause</span>" : ICON.play + "<span>Play</span>";
+      if (v) loop();
+    }
+
+    document.getElementById("ss-play").addEventListener("click", () => setPlaying(!S.playing));
+    document.getElementById("ss-step").addEventListener("click", () => {
+      while (!S.ep.done) advance();
+      advance();
+      renderTiles(); renderBelief(); drawBoard(); drawTrace();
+    });
+    document.getElementById("ss-batch").addEventListener("click", () => {
+      setPlaying(false);
+      for (let i = 0; i < 100; i++) {
+        while (!S.ep.done) S.ep.step();
+        advance();
+      }
+      renderTiles(); renderBelief(); drawBoard(); drawTrace();
+      const m = a => a.reduce((x, y) => x + y, 0) / a.length;
+      log(`<span style="color:#6ee7f0">batch of 100 · repair ${m(S.repair).toFixed(3)} vs baseline ${m(S.noRep).toFixed(3)}</span>`);
+    });
+    document.getElementById("ss-reset").addEventListener("click", () => { setPlaying(false); resetRun(); });
+    document.getElementById("ss-move").addEventListener("click", () => { advance(false); renderTiles(); renderBelief(); drawBoard(); drawTrace(); });
+    document.getElementById("ss-ask").addEventListener("click", () => { advance(true); renderTiles(); renderBelief(); drawBoard(); drawTrace(); });
+
+    // boot
+    recalc();
+    resetRun();
+  }
+
+  // ════════════════════════════════════════════════════════════════════════
+  //  VIEW 3 — EXPERIMENTS (benchmark runner)
+  // ════════════════════════════════════════════════════════════════════════
+  function viewExperiments(root) {
+    root.innerHTML = `
+      <div style="display:flex;gap:16px;flex-wrap:wrap;align-items:center;margin-bottom:16px">
+        <div style="flex:1;min-width:240px">
+          <div style="font-size:15px;font-weight:650;letter-spacing:-.01em">Comparative benchmark</div>
+          <div style="font-size:12px;color:var(--dim);margin-top:2px">
+            All policies are evaluated on the <b>same episode seeds</b>, so differences are paired.
+          </div>
+        </div>
+        <div class="btn-row">
+          <button class="btn primary" id="ex-run">${ICON.zap} Run benchmark</button>
+          <button class="btn ghost" id="ex-csv">${ICON.download} Export CSV</button>
+        </div>
+      </div>
+
+      <div class="card" style="margin-bottom:16px">
+        <div class="card-b" id="ex-controls" style="display:flex;gap:22px;flex-wrap:wrap;align-items:center"></div>
+      </div>
+
+      <div class="tiles" id="ex-tiles" style="margin-bottom:16px"></div>
+
+      <div class="grid2" style="margin-bottom:16px">
+        <div class="card">
+          <div class="card-h"><div class="ttl">Success rate by policy</div>
+            <div class="hint" id="ex-h-n"></div></div>
+          <div class="card-b" id="ex-bar"></div>
+        </div>
+        <div class="card">
+          <div class="card-h"><div class="ttl">Mean return by policy</div>
+            <div class="hint">higher is better</div></div>
+          <div class="card-b" id="ex-bar2"></div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-h"><div class="ttl">Paired comparison</div>
+          <div class="hint" id="ex-status">idle</div></div>
+        <div class="card-b" id="ex-table"></div>
+      </div>`;
+
+    const ctl = document.getElementById("ex-controls");
+    const POLS = ["mismatch", "capped", "first_flag", "once", "random", "no_repair", "oracle"];
+    ctl.innerHTML = `
+      <div style="display:flex;align-items:center;gap:8px">
+        <span style="font-size:12px;color:var(--dim)">Episodes</span>
+        <div class="seg" id="ex-n">
+          <button data-n="100">100</button><button data-n="200" class="on">200</button><button data-n="400">400</button>
+        </div>
+      </div>
+      <div style="display:flex;align-items:center;gap:8px">
+        <span style="font-size:12px;color:var(--dim)">Forward noise</span>
+        <input type="range" id="ex-p" min="0" max="0.6" step="0.05" value="0.20">
+        <span class="num" id="ex-p-v" style="font:600 12px var(--mono);min-width:34px">0.20</span>
+      </div>
+      <div style="display:flex;align-items:center;gap:8px">
+        <span style="font-size:12px;color:var(--dim)">Check</span>
+        <select id="ex-scheme">
+          <option value="directional">Directional (5)</option>
+          <option value="dir8">Directional (8)</option>
+          <option value="dir4">Directional (4)</option>
+          <option value="parity">Parity (2)</option>
+          <option value="none">None</option>
+        </select>
+      </div>
+      <div style="display:flex;align-items:center;gap:8px">
+        <span style="font-size:12px;color:var(--dim)">Mode</span>
+        <select id="ex-fresh">
+          <option value="0">Persistent</option>
+          <option value="1">Fresh-per-step</option>
+        </select>
+      </div>
+      <div style="display:flex;align-items:center;gap:8px">
+        <span style="font-size:12px;color:var(--dim)">Return loss r</span>
+        <input type="range" id="ex-loss" min="0" max="1" step="0.05" value="0">
+        <span class="num" id="ex-loss-v" style="font:600 12px var(--mono);min-width:34px">0.00</span>
+      </div>
+      <div class="bar" style="flex:1;min-width:120px"><i id="ex-bar-prog" style="width:0%"></i></div>`;
+
+    const st = { n: 200, p: 0.20, scheme: "directional", loss: 0, fresh: false, result: null, activePols: POLS };
+    document.querySelectorAll("#ex-n button").forEach(b => b.addEventListener("click", () => {
+      document.querySelectorAll("#ex-n button").forEach(x => x.classList.remove("on"));
+      b.classList.add("on"); st.n = +b.dataset.n;
+    }));
+    U.bindSlider(document.getElementById("ex-p"), v => {
+      st.p = v; document.getElementById("ex-p-v").textContent = v.toFixed(2);
+    });
+    U.bindSlider(document.getElementById("ex-loss"), v => {
+      st.loss = v; document.getElementById("ex-loss-v").textContent = v.toFixed(2);
+    });
+    document.getElementById("ex-scheme").addEventListener("change", e => { st.scheme = e.target.value; });
+    document.getElementById("ex-fresh").addEventListener("change", e => { st.fresh = e.target.value === "1"; });
+
+    const shortPolLabel = p => ({
+      mismatch: "Mismatch", capped: "Capped", first_flag: "1st flag",
+      once: "Once", random: "Random", no_repair: "No repair", oracle: "Oracle"
+    }[p] || p);
+    const barBox = { cv: el("canvas"), legend: null };
+    barBox.cv.style.cssText = "width:100%;height:206px;display:block";
+    document.getElementById("ex-bar").appendChild(barBox.cv);
+    const barChart = U.mountCanvas(barBox.cv, (ctx, w, h) => {
+      if (!st.result) { ctx.clearRect(0, 0, w, h); return; }
+      const pols = st.activePols;
+      U.barChart(ctx, w, h, {
+        pad: { l: 58, r: 12, t: 12, b: 36 },
+        domain: { y0: 0, y1: 1 },
+        yFmt: v => v.toFixed(2),
+        yLabel: "success",
+        groups: pols.map(shortPolLabel),
+        series: [{
+          name: "success",
+          values: pols.map(p => st.result[p].success),
+          ci: pols.map(p => st.result[p].succCI),
+          color: "#4c9aff"
+        }]
+      });
+    });
+    const bar2Box = { cv: el("canvas") };
+    bar2Box.cv.style.cssText = "width:100%;height:206px;display:block";
+    document.getElementById("ex-bar2").appendChild(bar2Box.cv);
+    const bar2Chart = U.mountCanvas(bar2Box.cv, (ctx, w, h) => {
+      if (!st.result) { ctx.clearRect(0, 0, w, h); return; }
+      const pols = st.activePols;
+      const vals = pols.map(p => st.result[p].ret);
+      const cis = pols.map(p => st.result[p].retCI);
+      const lo = Math.min(...vals, ...cis.map(c => c[0]), 0) * 1.15;
+      U.barChart(ctx, w, h, {
+        pad: { l: 58, r: 12, t: 12, b: 36 },
+        domain: { y0: lo, y1: 0 },
+        yFmt: v => v.toFixed(1),
+        yLabel: "return",
+        groups: pols.map(shortPolLabel),
+        series: [{
+          name: "return",
+          values: vals.map(v => Math.max(v, lo)),
+          ci: cis,
+          color: "#34d399"
+        }]
+      });
+    });
+
+    async function run() {
+      const btn = document.getElementById("ex-run");
+      btn.disabled = true;
+      document.getElementById("ex-status").textContent = "running…";
+      const prog = document.getElementById("ex-bar-prog");
+      const pols = POLS.filter(p => !(st.scheme === "none" && (p === "mismatch" || p === "capped" || p === "first_flag")));
+      st.activePols = pols;
+      // calibration first
+      const cal = C.calibrate({ p: st.p, n: 100, seedBase: 9e6, scheme: st.scheme });
+      const acc = {};
+      pols.forEach(p => acc[p] = { succ: 0, ret: 0, retSq: 0, asks: 0, lost: 0, steps: 0, trans: 0 });
+      const capRng = C.law(st.p, st.scheme).recall;
+
+      await chunked(st.n, 25, (a, b) => {
+        for (let i = a; i < b; i++) {
+          pols.forEach(pol => {
+            const ep = new C.Episode({
+              seed: 1 + i, p: st.p, policy: pol, scheme: st.scheme,
+              loss: st.loss, randomProb: cal.q, cap: 3, fresh: st.fresh
+            }).run();
+            const o = acc[pol];
+            o.succ += ep.success ? 1 : 0; o.ret += ep.return; o.retSq += ep.return * ep.return;
+            o.asks += ep.asks; o.lost += ep.lostRequests; o.steps += ep.steps; o.trans += ep.delivered;
+          });
+        }
+      }, f => { prog.style.width = (f * 100) + "%"; });
+
+      const res = {};
+      pols.forEach(p => {
+        const o = acc[p];
+        res[p] = {
+          success: o.succ / st.n, succCI: C.wilsonCI(o.succ, st.n),
+          ret: o.ret / st.n, retCI: C.meanCI(o.ret, o.retSq, st.n),
+          asks: o.asks / st.n,
+          lost: o.lost / st.n, steps: o.steps / st.n, transmissions: o.trans / st.n
+        };
+      });
+      ["mismatch", "capped", "first_flag"].forEach(p => {
+        if (!res[p]) res[p] = { success: NaN, succCI: [0, 0], ret: NaN, retCI: [0, 0], asks: NaN };
+      });
+      st.result = res;
+      if (res.random) res.random.prob = cal.q;
+
+      // tiles
+      const gain = isFinite(res.mismatch.success) && res.no_repair ? res.mismatch.success - res.no_repair.success : NaN;
+      document.getElementById("ex-tiles").innerHTML =
+        tile("Repair vs baseline", isFinite(gain) ? (gain >= 0 ? "+" : "") + (gain * 100).toFixed(1) + " pp" : "n/a",
+          "p = " + st.p.toFixed(2) + (st.fresh ? " · fresh" : ""), "good") +
+        tile("Random control", res.random ? fmt.pct(res.random.success) : "—",
+          res.random ? "q = " + (cal.q * 100).toFixed(0) + "%/step" : "", "warn") +
+        tile("Repair gain vs random",
+          isFinite(res.mismatch.success) && res.random ? ((res.mismatch.success - res.random.success) >= 0 ? "+" : "") + ((res.mismatch.success - res.random.success) * 100).toFixed(1) + " pp" : "—",
+          "placement effect") +
+        tile("Asks / episode", isFinite(res.mismatch.asks) ? fmt.n2(res.mismatch.asks) : "—",
+          "random: " + (res.random ? fmt.n2(res.random.asks) : "—")) +
+        tile("Detection recall", fmt.n3(capRng), "analytic law") +
+        tile("Episodes run", fmt.int(st.n), "paired seeds · 95% CI");
+
+      // table
+      const rows = pols.map(p => {
+        const r = res[p];
+        const d = (res.no_repair ? (r.success - res.no_repair.success) * 100 : 0);
+        return {
+          __hl: p === "mismatch",
+          cells: [
+            POLICY_LABEL[p],
+            `${fmt.n3(r.success)} [${fmt.n3(r.succCI[0])}, ${fmt.n3(r.succCI[1])}]`,
+            (d >= 0 ? "+" : "") + d.toFixed(1) + " pp",
+            `${r.ret.toFixed(2)} [${r.retCI[0].toFixed(2)}, ${r.retCI[1].toFixed(2)}]`,
+            fmt.n2(r.asks),
+            fmt.n2(r.transmissions),
+            r.lost > 0 ? fmt.n2(r.lost) : "—"
+          ]
+        };
+      });
+      const t = table(["Policy", "Success (95% CI)", "Δ vs base", "Mean return (95% CI)", "Asks / ep",
+        "Tx / ep", "Lost req"], rows);
+      document.getElementById("ex-table").innerHTML = "";
+      document.getElementById("ex-table").appendChild(t);
+      document.getElementById("ex-table").insertAdjacentHTML("beforeend", note(
+        `Paired over ${st.n} seeds (${st.fresh ? "fresh-per-step mode — predicted null result" : "persistent-message mode"}). ` +
+        `Bars show Wilson 95% CIs (success) and normal-approx 95% CIs (return). Includes <b>First flag only</b> and <b>Ask once</b> ` +
+        `to separate selective asking from asking frequency.`));
+
+      document.getElementById("ex-status").textContent =
+        `${st.n} episodes × ${pols.length} policies · ${fmt.int(st.n * pols.length)} episodes`;
+      document.getElementById("ex-h-n").textContent = "n = " + st.n + (st.fresh ? " · fresh-per-step" : "");
+      barChart.redraw(); bar2Chart.redraw();
+      btn.disabled = false;
+      prog.style.width = "0%";
+
+      document.getElementById("ex-csv").onclick = () => {
+        const cols = ["policy", "mode", "success", "succ_ci_lo", "succ_ci_hi", "return", "ret_ci_lo", "ret_ci_hi", "asks_per_ep", "transmissions_per_ep", "lost_per_ep"];
+        const lines = [cols.join(",")].concat(pols.map(p =>
+          [p, st.fresh ? "fresh" : "persistent",
+           res[p].success.toFixed(6), res[p].succCI[0].toFixed(6), res[p].succCI[1].toFixed(6),
+           res[p].ret.toFixed(6), res[p].retCI[0].toFixed(6), res[p].retCI[1].toFixed(6),
+           res[p].asks.toFixed(6), res[p].transmissions.toFixed(6), res[p].lost.toFixed(6)].join(",")));
+        const blob = new Blob([lines.join("\n")], { type: "text/csv" });
+        const a = document.createElement("a");
+        a.href = URL.createObjectURL(blob);
+        a.download = `crep_benchmark_p${st.p.toFixed(2)}_r${st.loss.toFixed(2)}_${st.fresh ? "fresh_" : ""}${st.n}ep.csv`;
+        a.click();
+      };
+    }
+
+    document.getElementById("ex-run").addEventListener("click", run);
+    run();
+  }
+
+  // ════════════════════════════════════════════════════════════════════════
+  //  VIEW 4 — DETECTION & CHECKS
+  // ════════════════════════════════════════════════════════════════════════
+  function viewDetection(root) {
+    root.innerHTML = `
+      <div style="margin-bottom:16px">
+        <div style="font-size:15px;font-weight:650;letter-spacing:-.01em">Detection &amp; check design</div>
+        <div style="font-size:12px;color:var(--dim);margin-top:2px">
+          How reliably a check flags a wrong payload — and how often it cries wolf.
+        </div>
+      </div>
+
+      <div class="tiles" id="de-tiles" style="margin-bottom:16px"></div>
+
+      <div class="grid2" style="margin-bottom:16px">
+        <div class="card">
+          <div class="card-h"><div class="ttl">Recall and false alarm vs forward noise</div>
+            <div class="hint">lines: analytic law · dots: simulated</div></div>
+          <div class="card-b" id="de-chart"></div>
+        </div>
+        <div class="card">
+          <div class="card-h"><div class="ttl">Posterior error probability</div>
+            <div class="hint" id="de-p-lbl">p = 0.20</div></div>
+          <div class="card-b">
+            <div id="de-posterior"></div>
+            <div style="margin-top:14px">
+              <div class="field"><label>Forward noise <i>p</i></label>
+                <div class="ctl"><input type="range" id="de-p" min="0" max="1" step="0.01" value="0.20">
+                <span class="num" id="de-p-v">0.20</span></div></div>
+              <div class="field"><label>Check design</label>
+                <select id="de-scheme">
+                  <option value="directional">Directional (5)</option>
+                  <option value="dir8">Directional (8-octant)</option>
+                  <option value="dir4">Directional (4)</option>
+                  <option value="parity">Parity (2)</option>
+                </select></div>
+            </div>
+            <div id="de-formula" style="margin-top:12px;font:11px/1.7 var(--mono);color:var(--dim);
+              background:#0e1219;border:1px solid var(--line);border-radius:8px;padding:10px"></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="card" style="margin-bottom:16px">
+        <div class="card-h"><div class="ttl">Alphabet sweep · Corollary 4.5</div>
+          <div class="hint" id="de-alpha-hint">single-shot threshold π₀(b₁ − b₀) vs M</div></div>
+        <div class="card-b">
+          <div class="grid2" style="align-items:start">
+            <div id="de-alpha-chart"></div>
+            <div id="de-alpha-table"></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="grid2">
+        <div class="card">
+          <div class="card-h"><div class="ttl">Collision structure by board</div>
+            <div class="hint">enumerated over all start cells</div></div>
+          <div class="card-b" id="de-collision"></div>
+        </div>
+        <div class="card">
+          <div class="card-h"><div class="ttl">Predicted vs observed detection</div>
+            <div class="hint" id="de-obs-note">controlled transmissions per row</div></div>
+          <div class="card-b" id="de-obs"></div>
+        </div>
+      </div>`;
+
+    const st = { p: 0.20, scheme: "directional" };
+    const schemeName = () => st.scheme;
+    const THETA = 0.07143 / 0.09515;
+    const ALPHA_SCHEMES = [
+      { id: "parity", label: "Parity (2)" },
+      { id: "dir4", label: "Dir-4 (4)" },
+      { id: "directional", label: "Dir-5 (5)" },
+      { id: "dir8", label: "Dir-8 (8)" }
+    ];
+    const alphaBox = chartBox(224, true);
+    document.getElementById("de-alpha-chart").appendChild(alphaBox.wrap);
+    U.legend(alphaBox.legend, [
+      { name: "Threshold π₀(b₁ − b₀)", color: "#6ee7f0" },
+      { name: "Cost ratio θ ≈ 0.751", color: "#fbbf24" }
+    ]);
+    const drawAlpha = (ctx, w, h) => {
+      const pts = ALPHA_SCHEMES.map(sc => {
+        const cq = C.collisionQ(8, C.GOALS_4, sc.id);
+        const L = C.law(st.p, sc.id, { q: cq.q });
+        return [L.M, L.pi0 * (L.b1 - L.b0)];
+      });
+      U.lineChart(ctx, w, h, Object.assign({}, AXIS, {
+        pad: { l: 48, r: 16, t: 14, b: 34 },
+        domain: { x0: 1.5, x1: 8.5, y0: 0, y1: 0.9 },
+        xTicksArr: [2, 4, 5, 8],
+        yTicks: 4,
+        xFmt: v => String(Math.round(v)),
+        yFmt: v => v.toFixed(2),
+        xLabel: "checksum alphabet size M",
+        yLabel: "threshold π₀(b₁ − b₀)",
+        series: [
+          { color: "#fbbf24", points: [[1.5, THETA], [8.5, THETA]], dash: [4, 4], marker: false, width: 1.6 },
+          { color: "#6ee7f0", points: pts, width: 2.2, marker: true, r: 3.5, halo: true }
+        ]
+      }));
+    };
+    mountChart(alphaBox, drawAlpha);
+
+    function renderAlphaTable() {
+      const rows = ALPHA_SCHEMES.map(sc => {
+        const cq = C.collisionQ(8, C.GOALS_4, sc.id);
+        const L = C.law(st.p, sc.id, { q: cq.q });
+        const thr = L.pi0 * (L.b1 - L.b0);
+        return {
+          __hl: sc.id === st.scheme,
+          cells: [sc.label, String(L.M), `${cq.same}/${cq.total}`, fmt.n3(cq.q),
+            fmt.n3(L.recall), fmt.n3(L.b1), fmt.n3(L.b0), fmt.n3(thr)]
+        };
+      });
+      const host = document.getElementById("de-alpha-table");
+      host.innerHTML = "";
+      host.appendChild(table(
+        ["Scheme", "M", "Collisions", "q", "Recall", "b₁", "b₀", "π₀(b₁−b₀)"], rows));
+      host.insertAdjacentHTML("beforeend", note(
+        `At p = ${st.p.toFixed(2)}, the single-shot threshold rises with M (Corollary 4.5) ` +
+        `while staying below θ = ${fmt.n3(THETA)}, explaining why repair only pays under persistent messages.`));
+      document.getElementById("de-alpha-hint").textContent = `p = ${st.p.toFixed(2)} · 8×8, 4 goals`;
+      if (alphaBox._m) alphaBox._m.redraw();
+    }
+
+    function renderPosterior() {
+      const L = C.law(st.p, schemeName());
+      document.getElementById("de-tiles").innerHTML =
+        tile("P(wrong | flag)", fmt.n3(L.b1), "posterior after mismatch", "bad") +
+        tile("P(wrong | no flag)", fmt.n3(L.b0), "posterior after match", "good") +
+        tile("Recall", fmt.n3(L.recall), "wrong payloads flagged") +
+        tile("False alarm", fmt.n3(L.falseAlarm), "correct payloads flagged") +
+        tile("Collision q", fmt.n3(L.q), L.M + "-symbol alphabet") +
+        tile("P(flag)", fmt.n3(L.pi1), "prior mismatch rate");
+
+      const rows = [
+        ["P(flag | wrong payload) — recall", fmt.n3(L.recall)],
+        ["P(flag | correct payload) — false alarm", fmt.n3(L.falseAlarm)],
+        ["P(flag) = p·recall + (1−p)·p", fmt.n3(L.pi1)],
+        ["P(wrong | flag) = p·recall / P(flag)", fmt.n3(L.b1)],
+        ["P(wrong | no flag) = p(1−recall) / (1−P(flag))", fmt.n3(L.b0)]
+      ];
+      document.getElementById("de-posterior").innerHTML =
+        rows.map(([k, v]) => `<div style="display:flex;justify-content:space-between;gap:10px;padding:6px 0;
+          border-bottom:1px solid var(--line-soft);font-size:11.8px">
+          <span style="color:var(--dim)">${k}</span>
+          <b style="font-family:var(--mono);font-size:11.5px">${v}</b></div>`).join("");
+
+      document.getElementById("de-formula").innerHTML =
+        `recall = q·p + (1−q)(1 − p/(M−1))<br>` +
+        `&nbsp;&nbsp;= ${fmt.n3(L.q)}·${st.p.toFixed(2)} + ${fmt.n3(1 - L.q)}(1 − ${st.p.toFixed(2)}/${L.M - 1}) = <b style="color:#6ee7f0">${fmt.n3(L.recall)}</b><br>` +
+        `false alarm = p = <b style="color:#fbbf24">${st.p.toFixed(2)}</b>`;
+
+      document.getElementById("de-p-lbl").textContent = "p = " + st.p.toFixed(2);
+    }
+
+    const box = chartBox(248, true);
+    document.getElementById("de-chart").appendChild(box.wrap);
+    U.legend(box.legend, [
+      { name: "Recall (directional)", color: "#34d399" },
+      { name: "Recall (parity)", color: "#4c9aff" },
+      { name: "False alarm (= p)", color: "#f87171" }
+    ]);
+    const drawDet = (ctx, w, h) => {
+      const ps = []; for (let p = 0.02; p <= 1.0001; p += 0.02) ps.push(+p.toFixed(3));
+      const dir = ps.map(p => [p, C.law(p, "directional").recall]);
+      const par = ps.map(p => [p, C.law(p, "parity").recall]);
+      const fa = ps.map(p => [p, p]);
+      // simulated dots at a handful of noise levels
+      const dotsD = [0.05, 0.2, 0.45, 0.7].map(p => {
+        const e = C.empirical(p, "directional", 4000, { size: 8, goals: C.GOALS_4 });
+        return [p, e.recall];
+      });
+      const dotsP = [0.05, 0.2, 0.45, 0.7].map(p => {
+        const e = C.empirical(p, "parity", 4000, { size: 8, goals: C.GOALS_4 });
+        return [p, e.recall];
+      });
+      U.lineChart(ctx, w, h, Object.assign({}, AXIS, {
+        pad: { l: 44, r: 14, t: 12, b: 34 },
+        domain: { x0: 0, x1: 1, y0: 0, y1: 1 },
+        xTicksArr: [0, 0.25, 0.5, 0.75, 1],
+        yTicks: 4,
+        xFmt: v => v.toFixed(2),
+        yFmt: v => v.toFixed(2),
+        xLabel: "forward noise p",
+        yLabel: "probability",
+        series: [
+          { color: "#f87171", points: fa, dash: [3, 4], marker: false, width: 1.6 },
+          { color: "#4c9aff", points: par, width: 2 },
+          { color: "#34d399", points: dir, width: 2.2 },
+          { color: "#4c9aff", points: dotsP, marker: true, r: 3.2, halo: true },
+          { color: "#34d399", points: dotsD, marker: true, r: 3.2, halo: true }
+        ]
+      }));
+    };
+    mountChart(box, drawDet);
+
+    // posterior controls
+    U.bindSlider(document.getElementById("de-p"), v => {
+      st.p = v; document.getElementById("de-p-v").textContent = v.toFixed(2);
+      renderPosterior(); renderAlphaTable();
+    });
+    document.getElementById("de-scheme").addEventListener("change", e => {
+      st.scheme = e.target.value; renderPosterior(); renderAlphaTable(); drawObs();
+    });
+
+    // collision table
+    const boards = [
+      { name: "8 × 8, 4 goals", size: 8, goals: C.makeGoals(4, 8) },
+      { name: "12 × 12, 4 goals", size: 12, goals: C.makeGoals(4, 12) },
+      { name: "12 × 12, 5 goals", size: 12, goals: C.makeGoals(5, 12) }
+    ];
+    const crows = [];
+    boards.forEach(b => {
+      ["directional", "dir8", "dir4", "parity"].forEach(sc => {
+        const r = C.collisionQ(b.size, b.goals, sc);
+        const M = C.schemeAlphabet(sc);
+        const lbl = sc === "parity" ? "Parity (2)" : sc === "dir4" ? "Dir-4 (4)" : sc === "dir8" ? "Dir-8 (8)" : "Directional (5)";
+        crows.push({
+          cells: [b.name, lbl,
+            `${r.same} / ${r.total}`,
+            fmt.n3(r.q),
+            String(M),
+            fmt.n3(C.law(0.20, sc, { q: r.q }).recall)]
+        });
+      });
+    });
+    document.getElementById("de-collision").appendChild(table(
+      ["Board", "Check", "Collisions", "q", "M", "Recall @ p=.20"], crows));
+    document.getElementById("de-collision").insertAdjacentHTML("beforeend", note(
+      "A collision is a wrong payload whose implied check equals the true goal's check from the same cell. " +
+      "Parity collides twice as often as the directional design on this geometry, which is why its recall is lower " +
+      "even though it uses fewer symbols."));
+
+    // observed table
+    function drawObs() {
+      const levels = [0.05, 0.10, 0.20, 0.30, 0.45];
+      const rows = levels.map(p => {
+        const e = C.empirical(p, st.scheme, 8000, { size: 8, goals: C.GOALS_4 });
+        const L = C.law(p, st.scheme);
+        return {
+          cells: [p.toFixed(2), fmt.n3(L.recall), fmt.n3(e.recall),
+            fmt.n3(L.falseAlarm), fmt.n3(e.falseAlarm),
+            fmt.int(e.wrongs)]
+        };
+      });
+      const host = document.getElementById("de-obs");
+      host.innerHTML = "";
+      host.appendChild(table(["p", "predicted recall", "observed recall",
+        "predicted FA", "observed FA", "wrong payloads"], rows));
+      host.insertAdjacentHTML("beforeend", note(
+        `Each row is ${fmt.int(8000)} controlled transmissions with the reception position and goal redrawn ` +
+        `uniformly. The analytic law uses the enumerated collision fraction q for this geometry.`));
+      document.getElementById("de-obs-note").textContent = fmt.int(8000) + " transmissions per row";
+    }
+    renderPosterior();
+    renderAlphaTable();
+    drawObs();
+  }
+
+  // ════════════════════════════════════════════════════════════════════════
+  //  VIEW 5 — COST & RETURN CHANNEL
+  // ════════════════════════════════════════════════════════════════════════
+  function viewCost(root) {
+    root.innerHTML = `
+      <div style="display:flex;gap:16px;flex-wrap:wrap;align-items:center;margin-bottom:16px">
+        <div style="flex:1;min-width:260px">
+          <div style="font-size:15px;font-weight:650;letter-spacing:-.01em">Cost trade-off &amp; return-channel reliability</div>
+          <div style="font-size:12px;color:var(--dim);margin-top:2px">
+            The title question, twice: how expensive must a request be before repair stops paying,
+            and what happens when requests never arrive?
+          </div>
+        </div>
+        <div class="btn-row">
+          <button class="btn primary" id="co-run">${ICON.zap} Recompute sweeps</button>
+        </div>
+      </div>
+
+      <div class="card" style="margin-bottom:16px">
+        <div class="card-b" style="display:flex;gap:22px;flex-wrap:wrap;align-items:center">
+          <div style="display:flex;align-items:center;gap:8px">
+            <span style="font-size:12px;color:var(--dim)">Forward noise <i>p</i></span>
+            <input type="range" id="co-p" min="0.05" max="0.60" step="0.05" value="0.20">
+            <span class="num" id="co-p-v" style="font:600 12px var(--mono);min-width:34px">0.20</span>
+          </div>
+          <div style="display:flex;align-items:center;gap:8px">
+            <span style="font-size:12px;color:var(--dim)">Bandwidth weight <i>λ<sub>bw</sub></i></span>
+            <input type="range" id="co-bw" min="0" max="1.20" step="0.02" value="0.20">
+            <span class="num" id="co-bw-v" style="font:600 12px var(--mono);min-width:38px">0.20</span>
+          </div>
+          <span style="font-size:11.5px;color:var(--dim)">Total bits/tx (§7.5): Dir-5 = 5 · Parity = 3 · None = 2</span>
+        </div>
+      </div>
+
+      <div class="tiles" id="co-tiles" style="margin-bottom:16px"></div>
+
+      <div class="grid2">
+        <div class="card">
+          <div class="card-h"><div class="ttl">Mean return vs cost per request</div>
+            <div class="hint" id="co-cost-hint">p = 0.20</div></div>
+          <div class="card-b" id="co-cost"></div>
+        </div>
+        <div class="card">
+          <div class="card-h"><div class="ttl">Success vs request-loss probability</div>
+            <div class="hint">includes loss-aware Bellman policy</div></div>
+          <div class="card-b" id="co-loss"></div>
+        </div>
+      </div>
+
+      <div class="grid2" style="margin-top:16px">
+        <div class="card">
+          <div class="card-h"><div class="ttl">DP policy heatmap · ask[F][m]</div>
+            <div class="hint" id="co-dp-hint">backward induction, m = 1…30</div></div>
+          <div class="card-b">
+            <div style="display:flex;gap:16px;flex-wrap:wrap;align-items:center;margin-bottom:10px;font-size:11.5px;color:var(--dim)">
+              <div style="display:flex;align-items:center;gap:6px">
+                <span>Extra λ<sub>q</sub></span>
+                <input type="range" id="co-dp-q" min="0" max="1.2" step="0.05" value="0" style="width:92px">
+                <span class="num" id="co-dp-qv" style="font:600 11.5px var(--mono);min-width:30px">0.00</span>
+              </div>
+              <div style="display:flex;align-items:center;gap:6px">
+                <span>Loss r</span>
+                <input type="range" id="co-dp-r" min="0" max="1" step="0.05" value="0" style="width:92px">
+                <span class="num" id="co-dp-rv" style="font:600 11.5px var(--mono);min-width:30px">0.00</span>
+              </div>
+            </div>
+            <div id="co-dp"></div>
+            <div id="co-dp-cap" style="font-size:11.5px;color:var(--dim);margin-top:8px;line-height:1.5"></div>
+          </div>
+        </div>
+        <div class="card">
+          <div class="card-h"><div class="ttl">Post-hoc bandwidth trade-off (Figure 6)</div>
+            <div class="hint" id="co-bw-hint">R̄(λ) = R̄₀ − λ·B</div></div>
+          <div class="card-b" id="co-bw-chart"></div>
+        </div>
+      </div>
+
+      <div class="card" style="margin-top:16px">
+        <div class="card-h"><div class="ttl">Crossover points &amp; bandwidth accounting (Table 10)</div>
+          <div class="hint">computed live from evaluated means</div></div>
+        <div class="card-b" id="co-table"></div>
+      </div>`;
+
+    const st = { p: 0.20, bw: 0.20, dpQ: 0, dpR: 0 };
+    const costBox = chartBox(262, true);
+    document.getElementById("co-cost").appendChild(costBox.wrap);
+    U.legend(costBox.legend, [
+      { name: "No repair", color: SERIES_COLOR.no_repair },
+      { name: "Mismatch rule", color: SERIES_COLOR.mismatch },
+      { name: "Cost-aware (theory)", color: SERIES_COLOR.costaware }
+    ]);
+    const lossBox = chartBox(262, true);
+    document.getElementById("co-loss").appendChild(lossBox.wrap);
+    U.legend(lossBox.legend, [
+      { name: "Mismatch rule", color: SERIES_COLOR.mismatch },
+      { name: "Capped at 3", color: SERIES_COLOR.capped },
+      { name: "Cost-aware (loss-aware)", color: SERIES_COLOR.costaware },
+      { name: "No repair", color: SERIES_COLOR.no_repair }
+    ]);
+    const dpBox = chartBox(156, true);
+    document.getElementById("co-dp").appendChild(dpBox.wrap);
+    U.legend(dpBox.legend, [
+      { name: "ASK (refresh message)", color: "#4c9aff" },
+      { name: "ACT (keep stored message)", color: "#283244" }
+    ]);
+    const bwBox = chartBox(224, true);
+    document.getElementById("co-bw-chart").appendChild(bwBox.wrap);
+    U.legend(bwBox.legend, [
+      { name: "Directional (5 bits/tx)", color: SERIES_COLOR.mismatch },
+      { name: "Parity (3 bits/tx)", color: SERIES_COLOR.capped },
+      { name: "No checksum (random, 2 bits)", color: SERIES_COLOR.random },
+      { name: "No repair (2 bits)", color: SERIES_COLOR.no_repair }
+    ]);
+
+    let costData = [], lossData = [], bwEval = null, crossInfo = {};
+
+    U.bindSlider(document.getElementById("co-p"), v => {
+      st.p = v; document.getElementById("co-p-v").textContent = v.toFixed(2);
+      dpBox._m.redraw(); renderDpCap();
+    });
+    U.bindSlider(document.getElementById("co-bw"), v => {
+      st.bw = v; document.getElementById("co-bw-v").textContent = v.toFixed(2);
+      if (bwEval) { bwBox._m.redraw(); renderTable(); }
+    });
+    U.bindSlider(document.getElementById("co-dp-q"), v => {
+      st.dpQ = v; document.getElementById("co-dp-qv").textContent = v.toFixed(2);
+      dpBox._m.redraw(); renderDpCap();
+    });
+    U.bindSlider(document.getElementById("co-dp-r"), v => {
+      st.dpR = v; document.getElementById("co-dp-rv").textContent = v.toFixed(2);
+      dpBox._m.redraw(); renderDpCap();
+    });
+
+    const drawCost = (ctx, w, h) => {
+      if (!costData.length) return;
+      const all = costData.flatMap(d => d.vals);
+      U.lineChart(ctx, w, h, Object.assign({}, AXIS, {
+        pad: { l: 48, r: 14, t: 12, b: 34 },
+        domain: { x0: 0, x1: Math.max(...costData.map(d => d.cost)), y0: Math.min(...all) - 0.6, y1: 0 },
+        xTicksArr: [0, 1, 2, 4, 8].filter(v => v <= Math.max(...costData.map(d => d.cost))),
+        yTicks: 5,
+        xFmt: v => v.toFixed(0),
+        yFmt: v => v.toFixed(1),
+        xLabel: "extra cost per request λq",
+        yLabel: "mean return",
+        series: [
+          { color: SERIES_COLOR.mismatch, points: costData.map(d => [d.cost, d.vals[0]]) },
+          { color: SERIES_COLOR.costaware, points: costData.map(d => [d.cost, d.vals[2]]), dash: [5, 3] },
+          { color: SERIES_COLOR.no_repair, points: costData.map(d => [d.cost, d.vals[1]]), dash: [2, 4] }
+        ]
+      }));
+    };
+    const drawLoss = (ctx, w, h) => {
+      if (!lossData.length) return;
+      U.lineChart(ctx, w, h, Object.assign({}, AXIS, {
+        pad: { l: 44, r: 14, t: 12, b: 34 },
+        domain: { x0: 0, x1: 1, y0: 0.4, y1: 1 },
+        xTicksArr: [0, 0.25, 0.5, 0.75, 1],
+        yTicks: 4,
+        xFmt: v => v.toFixed(2),
+        yFmt: v => v.toFixed(2),
+        xLabel: "request-loss probability r",
+        yLabel: "success rate",
+        series: [
+          { color: SERIES_COLOR.mismatch, points: lossData.map(d => [d.r, d.mismatch]) },
+          { color: SERIES_COLOR.capped, points: lossData.map(d => [d.r, d.capped]) },
+          { color: SERIES_COLOR.costaware, points: lossData.map(d => [d.r, d.costaware]), dash: [5, 3] },
+          { color: SERIES_COLOR.no_repair, points: lossData.map(d => [d.r, d.no_repair]), dash: [2, 4] }
+        ]
+      }));
+    };
+    const drawDp = (ctx, w, h) => {
+      const H = C.HORIZON;
+      const ask = C.theoryPolicy(st.p, st.dpQ, { loss: st.dpR }).ask;
+      const padL = 78, padR = 14, padT = 16, padB = 34;
+      const pw = Math.max(10, w - padL - padR), ph = Math.max(10, h - padT - padB);
+      const cw = pw / H, ch = (ph - 10) / 2;
+      ctx.clearRect(0, 0, w, h);
+      ctx.fillStyle = "#0e1219"; ctx.fillRect(0, 0, w, h);
+
+      const labels = ["F = 0 (match)", "F = 1 (flag)"];
+      for (let f = 0; f < 2; f++) {
+        const y = padT + f * (ch + 10);
+        ctx.fillStyle = "#9aa7b8"; ctx.textAlign = "right"; ctx.textBaseline = "middle";
+        ctx.font = "11px -apple-system,system-ui,sans-serif";
+        ctx.fillText(labels[f], padL - 8, y + ch / 2);
+        for (let m = 1; m <= H; m++) {
+          const x = padL + (m - 1) * cw;
+          const isAsk = !!ask[f][m];
+          ctx.fillStyle = isAsk ? "#4c9aff" : "#1f2735";
+          ctx.fillRect(x + 1, y + 1, Math.max(1, cw - 2), Math.max(1, ch - 2));
+          if (m === 1 && !isAsk && f === 1) {
+            ctx.strokeStyle = "#fbbf24"; ctx.lineWidth = 1.4;
+            ctx.strokeRect(x + 1.5, y + 1.5, Math.max(1, cw - 3), Math.max(1, ch - 3));
+          }
+        }
+      }
+      ctx.fillStyle = "#6c7888"; ctx.textAlign = "center"; ctx.textBaseline = "top";
+      ctx.font = "10px ui-monospace,monospace";
+      [1, 5, 10, 15, 20, 25, 30].forEach(m => {
+        const x = padL + (m - 0.5) * cw;
+        ctx.fillText(String(m), x, padT + ph + 4);
+      });
+      ctx.fillStyle = "#7c8898"; ctx.font = "10.5px -apple-system,system-ui,sans-serif";
+      ctx.fillText("steps remaining m", padL + pw / 2, h - 13);
+    };
+
+    function renderDpCap() {
+      const ask = C.theoryPolicy(st.p, st.dpQ, { loss: st.dpR }).ask;
+      const f1Asks = [];
+      for (let m = 1; m <= C.HORIZON; m++) if (ask[1][m]) f1Asks.push(m);
+      const cap = document.getElementById("co-dp-cap");
+      document.getElementById("co-dp-hint").textContent =
+        `p = ${st.p.toFixed(2)} · λq = ${st.dpQ.toFixed(2)} · r = ${st.dpR.toFixed(2)}`;
+      if (!f1Asks.length) {
+        cap.innerHTML = `<b style="color:var(--amber)">ACT everywhere:</b> at these parameters, asking never beats acting on either flag.`;
+      } else {
+        const first = f1Asks[0], last = f1Asks[f1Asks.length - 1];
+        const m1Note = !ask[1][1] ? " (amber border: <b>m = 1 exception → ACT</b>)" : "";
+        cap.innerHTML = `At <b>F = 1</b>, <b>ASK</b> is optimal for <b>m = ${first}…${last}</b> (${f1Asks.length}/${C.HORIZON} steps)${m1Note}.`;
+      }
+    }
+
+    const drawBw = (ctx, w, h) => {
+      if (!bwEval) return;
+      const xs = [0, 0.2, 0.4, 0.6, 0.8, 1.0, 1.2];
+      const line = obj => xs.map(x => [x, obj.ret - x * obj.bits * obj.tx]);
+      const sDir = line(bwEval.dir), sPar = line(bwEval.par), sRnd = line(bwEval.rnd), sNon = line(bwEval.non);
+      const allY = [...sDir, ...sPar, ...sRnd, ...sNon].map(pt => pt[1]);
+      const yMin = Math.floor(Math.min(...allY) - 0.5);
+      const yMax = Math.ceil(Math.max(...allY) + 0.5);
+      U.lineChart(ctx, w, h, Object.assign({}, AXIS, {
+        pad: { l: 58, r: 14, t: 12, b: 34 },
+        domain: { x0: 0, x1: 1.2, y0: yMin, y1: yMax },
+        xTicksArr: [0, 0.2, 0.4, 0.6, 0.8, 1.0, 1.2],
+        yTicks: 5,
+        xFmt: v => v.toFixed(1),
+        yFmt: v => v.toFixed(1),
+        xLabel: "per-bit cost λ_bw",
+        yLabel: "adjusted return",
+        series: [
+          { color: "#e8eef6", points: [[st.bw, yMin], [st.bw, yMax]], dash: [2, 3], marker: false, width: 1.2 },
+          { color: SERIES_COLOR.mismatch, points: sDir, width: 2.2 },
+          { color: SERIES_COLOR.capped, points: sPar, width: 2.0 },
+          { color: SERIES_COLOR.random, points: sRnd, dash: [4, 3], width: 1.8 },
+          { color: SERIES_COLOR.no_repair, points: sNon, width: 2.0 }
+        ]
+      }));
+    };
+    mountChart(costBox, drawCost);
+    mountChart(lossBox, drawLoss);
+    mountChart(dpBox, drawDp);
+    mountChart(bwBox, drawBw);
+    renderDpCap();
+
+    async function run() {
+      const btn = document.getElementById("co-run");
+      btn.disabled = true; btn.innerHTML = `<span class="spin"></span> Computing…`;
+      const p = st.p;
+      const costs = [0, 0.05, 0.1, 0.25, 0.5, 1, 2, 4, 8];
+      costData = [];
+      for (const cst of costs) {
+        const table = C.theoryPolicy(p, cst).ask;
+        const r = C.evaluate({
+          n: 300, p, cost: cst, policies: ["mismatch", "no_repair", "costaware"], askTable: table
+        });
+        costData.push({ cost: cst, vals: [r.mismatch.ret, r.no_repair.ret, r.costaware.ret], res: r });
+        await new Promise(r2 => setTimeout(r2, 0));
+      }
+      costBox._m.redraw();
+
+      // numeric crossover: largest cost where mismatch still beats no repair
+      let cross = null;
+      for (let i = 1; i < costData.length; i++) {
+        if (costData[i].vals[0] < costData[i].vals[1] && costData[i - 1].vals[0] >= costData[i - 1].vals[1]) {
+          const a = costData[i - 1], b = costData[i];
+          const t = (a.vals[0] - a.vals[1]) / ((a.vals[0] - a.vals[1]) - (b.vals[0] - b.vals[1]));
+          cross = a.cost + t * (b.cost - a.cost);
+        }
+      }
+      crossInfo.p20 = cross;
+
+      const losses = [0, 0.1, 0.25, 0.5, 0.75, 0.9, 1];
+      lossData = [];
+      for (const r of losses) {
+        const tbl = C.theoryPolicy(p, 0, { loss: r }).ask;
+        const e = C.evaluate({
+          n: 250, p, loss: r, policies: ["mismatch", "capped", "costaware", "no_repair"], cap: 3, askTable: tbl
+        });
+        lossData.push({
+          r, mismatch: e.mismatch.success, capped: e.capped.success,
+          costaware: e.costaware.success, no_repair: e.no_repair.success, res: e
+        });
+        await new Promise(r2 => setTimeout(r2, 0));
+      }
+      lossBox._m.redraw();
+
+      // live bandwidth accounting at current p (post-hoc bit weighting, Report §7.5 / Table 10)
+      const eDir = C.evaluate({ n: 250, p, scheme: "directional", policies: ["mismatch"] }).mismatch;
+      const ePar = C.evaluate({ n: 250, p, scheme: "parity", policies: ["mismatch"] }).mismatch;
+      const calNone = C.calibrate({ p, n: 80, seedBase: 9e6, scheme: "directional" });
+      const eRnd = C.evaluate({ n: 250, p, scheme: "none", policies: ["random"], randomProb: calNone.q }).random;
+      const eNon = C.evaluate({ n: 250, p, scheme: "none", policies: ["no_repair"] }).no_repair;
+      bwEval = {
+        dir: { ret: eDir.ret, tx: eDir.transmissions, bits: 5 },
+        par: { ret: ePar.ret, tx: ePar.transmissions, bits: 3 },
+        rnd: { ret: eRnd.ret, tx: eRnd.transmissions, bits: 2 },
+        non: { ret: eNon.ret, tx: eNon.transmissions, bits: 2 }
+      };
+      bwBox._m.redraw();
+      document.getElementById("co-bw-hint").textContent = `p = ${p.toFixed(2)} · vertical line λ_bw = ${st.bw.toFixed(2)}`;
+
+      const full = lossData[lossData.length - 1];
+      document.getElementById("co-tiles").innerHTML =
+        tile(`Crossover @ p = ${p.toFixed(2)}`, cross ? cross.toFixed(2) : "> 8",
+          cross ? "live recomputed" : "beyond swept range", "warn") +
+        tile("Mismatch @ r = 1", fmt.pct(full.mismatch), "uncapped retrying", "bad") +
+        tile("Capped @ r = 1", fmt.pct(full.capped), "three-attempt ceiling") +
+        tile("Loss-aware @ r = 1", fmt.pct(full.costaware), `${fmt.n2(full.res.costaware.asks)} asks/ep`, "acc") +
+        tile("No repair @ r = 1", fmt.pct(full.no_repair), "baseline") +
+        tile("Cost-aware @ λ = 1", (() => {
+          const row = costData.find(d => d.cost === 1);
+          return row ? row.res.costaware.asks.toFixed(2) : "—";
+        })(), "asks per episode", "acc");
+
+      renderTable();
+      btn.disabled = false; btn.innerHTML = ICON.zap + " Recompute sweeps";
+      document.getElementById("co-cost-hint").textContent = "p = " + p.toFixed(2);
+    }
+
+    function renderTable() {
+      const p = st.p, bw = st.bw;
+      const cross = crossInfo.p20;
+      const xDirPar = (bwEval.dir.ret - bwEval.par.ret) /
+        Math.max(1e-9, bwEval.dir.bits * bwEval.dir.tx - bwEval.par.bits * bwEval.par.tx);
+      const xParNon = (bwEval.par.ret - bwEval.non.ret) /
+        Math.max(1e-9, bwEval.par.bits * bwEval.par.tx - bwEval.non.bits * bwEval.non.tx);
+      const rDir = bwEval.dir.ret - bw * bwEval.dir.bits * bwEval.dir.tx;
+      const rPar = bwEval.par.ret - bw * bwEval.par.bits * bwEval.par.tx;
+      const rRnd = bwEval.rnd.ret - bw * bwEval.rnd.bits * bwEval.rnd.tx;
+      const rNon = bwEval.non.ret - bw * bwEval.non.bits * bwEval.non.tx;
+      const bestBw = [
+        ["Directional (5 bits/tx)", rDir],
+        ["Parity (3 bits/tx)", rPar],
+        ["No-check random (2 bits/tx)", rRnd],
+        ["No repair (2 bits/tx)", rNon]
+      ].sort((a, b) => b[1] - a[1])[0][0];
+      document.getElementById("co-bw-hint").textContent = `p = ${p.toFixed(2)} · λ_bw = ${bw.toFixed(2)}`;
+      const rows = [
+        [`Crossover λ* at p = ${p.toFixed(2)}`, cross ? cross.toFixed(2) : "> 8", "margin before requests stop paying"],
+        ["Bandwidth λ (dir vs parity)", isFinite(xDirPar) ? xDirPar.toFixed(3) : "n/a", "below this, Dir-5 (5 bits/tx) beats Parity (3 bits/tx)"],
+        ["Bandwidth λ (parity vs none)", isFinite(xParNon) ? xParNon.toFixed(3) : "n/a", "above this, skipping checks (2 bits) wins"],
+        [`Best at λ_bw = ${bw.toFixed(2)}`, bestBw, `Dir ${rDir.toFixed(2)} · Par ${rPar.toFixed(2)} · Rnd ${rRnd.toFixed(2)} · None ${rNon.toFixed(2)}`]
+      ];
+      document.getElementById("co-table").innerHTML = "";
+      document.getElementById("co-table").appendChild(table(
+        ["Boundary", "Value", "Reading"], rows.map(r => ({ cells: r }))));
+      document.getElementById("co-table").insertAdjacentHTML("beforeend", note(
+        "<b>Noisy return channel (O5.1).</b> The loss-aware curve solves the modified Bellman equation where a lost " +
+        "request leaves the cached flag unchanged with probability r. Notice that at r = 1 it stops asking completely, " +
+        "matching no-repair while the uncapped mismatch rule collapses."));
+    }
+    document.getElementById("co-run").addEventListener("click", run);
+    run();
+  }
+
+  // ════════════════════════════════════════════════════════════════════════
+  //  VIEW 6 — TRANSFER
+  // ════════════════════════════════════════════════════════════════════════
+  function viewTransfer(root) {
+    root.innerHTML = `
+      <div style="margin-bottom:16px">
+        <div style="font-size:15px;font-weight:650;letter-spacing:-.01em">Transfer across environments</div>
+        <div style="font-size:12px;color:var(--dim);margin-top:2px">
+          The protocol is defined by geometry, not by an 8 × 8 grid. Changing board size and goal count
+          changes the collision structure, and therefore the detection law.
+        </div>
+      </div>
+
+      <div class="card" style="margin-bottom:16px">
+        <div class="card-b" style="display:flex;gap:20px;flex-wrap:wrap;align-items:center">
+          <div style="display:flex;align-items:center;gap:8px">
+            <span style="font-size:12px;color:var(--dim)">Board</span>
+            <select id="tr-board">
+              <option value="8-4">8 × 8 · 4 goals · horizon 30</option>
+              <option value="12-4">12 × 12 · 4 goals · horizon 46</option>
+              <option value="12-5">12 × 12 · 5 goals · horizon 46</option>
+            </select>
+          </div>
+          <div style="display:flex;align-items:center;gap:8px">
+            <span style="font-size:12px;color:var(--dim)">Check</span>
+            <select id="tr-scheme">
+              <option value="directional">Directional</option>
+              <option value="parity">Parity</option>
+            </select>
+          </div>
+          <div style="display:flex;align-items:center;gap:8px">
+            <span style="font-size:12px;color:var(--dim)">Forward noise</span>
+            <input type="range" id="tr-p" min="0.05" max="0.6" step="0.05" value="0.20">
+            <span class="num" id="tr-p-v" style="font:600 12px var(--mono);min-width:34px">0.20</span>
+          </div>
+          <button class="btn primary" id="tr-run">${ICON.zap} Evaluate</button>
+        </div>
+      </div>
+
+      <div class="tiles" id="tr-tiles" style="margin-bottom:16px;grid-template-columns:repeat(3,1fr)"></div>
+
+      <div class="grid2">
+        <div class="card">
+          <div class="card-h"><div class="ttl">Success by policy and return-channel loss</div>
+            <div class="hint" id="tr-hint"></div></div>
+          <div class="card-b" id="tr-chart"></div>
+        </div>
+        <div class="card">
+          <div class="card-h"><div class="ttl">Full results</div>
+            <div class="hint">300 episodes per cell</div></div>
+          <div class="card-b" id="tr-table"></div>
+        </div>
+      </div>
+
+      <div class="card" style="margin-top:16px">
+        <div class="card-h"><div class="ttl">Geometry audit</div>
+          <div class="hint">why the numbers move</div></div>
+        <div class="card-b" id="tr-audit"></div>
+      </div>`;
+
+    const st = { board: "8-4", scheme: "directional", p: 0.20 };
+    const boxes = chartBox(258, true);
+    document.getElementById("tr-chart").appendChild(boxes.wrap);
+    U.legend(boxes.legend, [
+      { name: "Mismatch rule", color: SERIES_COLOR.mismatch },
+      { name: "Random (r = 0 only)", color: SERIES_COLOR.random },
+      { name: "Capped at 3", color: SERIES_COLOR.capped },
+      { name: "No repair", color: SERIES_COLOR.no_repair }
+    ]);
+
+    let chartData = null;
+    const drawTr = (ctx, w, h) => {
+      if (!chartData) return;
+      U.barChart(ctx, w, h, {
+        pad: { l: 44, r: 14, t: 14, b: 34 },
+        domain: { y0: 0, y1: 1 },
+        yFmt: v => v.toFixed(2),
+        yLabel: "success",
+        groups: chartData.groups,
+        series: [
+          { values: chartData.mismatch, color: SERIES_COLOR.mismatch },
+          { values: chartData.random, color: SERIES_COLOR.random },
+          { values: chartData.capped, color: SERIES_COLOR.capped },
+          { values: chartData.no_repair, color: SERIES_COLOR.no_repair }
+        ]
+      });
+    };
+    mountChart(boxes, drawTr);
+
+    U.bindSlider(document.getElementById("tr-p"), v => {
+      st.p = v; document.getElementById("tr-p-v").textContent = v.toFixed(2);
+    });
+    document.getElementById("tr-board").addEventListener("change", e => { st.board = e.target.value; });
+    document.getElementById("tr-scheme").addEventListener("change", e => { st.scheme = e.target.value; });
+
+    async function run() {
+      const btn = document.getElementById("tr-run");
+      btn.disabled = true; btn.innerHTML = `<span class="spin"></span> Evaluating…`;
+      const [sizeStr, goalStr] = st.board.split("-");
+      const size = +sizeStr, ng = +goalStr;
+      const goals = C.makeGoals(ng, size);
+      const horizon = size <= 8 ? 30 : 46;
+      const cq = C.collisionQ(size, goals, st.scheme);
+      const L = C.law(st.p, st.scheme, { q: cq.q });
+      const cal = C.calibrate({ p: st.p, n: 100, seedBase: 9e6, scheme: st.scheme, size, goals, horizon });
+
+      const rows = [];
+      const combos = [
+        { loss: 0, pols: ["no_repair", "mismatch", "random", "capped"] },
+        { loss: 0.5, pols: ["mismatch", "capped"] },
+        { loss: 1, pols: ["no_repair", "mismatch", "capped"] }
+      ];
+      const byLoss = {};
+      for (const cb of combos) {
+        const r = C.evaluate({
+          n: 300, p: st.p, loss: cb.loss, scheme: st.scheme, policies: cb.pols,
+          randomProb: cal.q, cap: 3, size, goals, horizon
+        });
+        byLoss[cb.loss] = r;
+        cb.pols.forEach(pol => {
+          rows.push({
+            cells: [cb.loss.toFixed(2), POLICY_LABEL[pol],
+              fmt.n3(r[pol].success), r[pol].ret.toFixed(2),
+              fmt.n2(r[pol].asks), fmt.n2(r[pol].lost),
+              { html: r[pol].success > 0.92 ? tag("strong", "g")
+                    : r[pol].success < 0.7 ? tag("weak", "r") : "" }]
+          });
+        });
+        await new Promise(r2 => setTimeout(r2, 0));
+      }
+
+      // reuse combos results directly (no duplicate re-evaluation)
+      const r0 = byLoss[0], r05 = byLoss[0.5], r1 = byLoss[1];
+      chartData = {
+        groups: ["r = 0", "r = 0.5", "r = 1"],
+        mismatch: [r0.mismatch.success, r05.mismatch.success, r1.mismatch.success],
+        random: [r0.random.success, 0, 0],
+        capped: [r0.capped.success, r05.capped.success, r1.capped.success],
+        no_repair: [r0.no_repair.success, r0.no_repair.success, r1.no_repair.success]
+      };
+      boxes._m.redraw();
+
+      document.getElementById("tr-tiles").innerHTML =
+        tile("Collision q", fmt.n3(cq.q), `${cq.same}/${cq.total} enumerations`, "acc") +
+        tile("Predicted recall", fmt.n3(L.recall), "at p = " + st.p.toFixed(2)) +
+        tile("Goals", ng, `${size} × ${size} board`) +
+        tile("Horizon", horizon, "steps") +
+        tile("Repair @ r = 0", fmt.pct(r0.mismatch.success), "vs " + fmt.pct(r0.no_repair.success) + " baseline", "good") +
+        tile("Repair @ r = 1", fmt.pct(r1.mismatch.success), "capped: " + fmt.pct(r1.capped.success), "bad");
+
+      const host = document.getElementById("tr-table");
+      host.innerHTML = "";
+      host.appendChild(table(["Return loss r", "Policy", "Success", "Return", "Asks", "Lost", ""], rows));
+      host.insertAdjacentHTML("beforeend", note(
+        `Board geometry, goal count and horizon change together, so this is not a single-factor estimate of the ` +
+        `effect of goal count. Collision fraction is enumerated over all admissible start cells for this board.`));
+
+      document.getElementById("tr-hint").textContent = `${size}×${size}, ${ng} goals, p = ${st.p.toFixed(2)}`;
+
+      document.getElementById("tr-audit").innerHTML = `
+        <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:14px">
+          <div><div style="font-size:11px;color:var(--dim);margin-bottom:4px">Start cells</div>
+            <div style="font:600 14px var(--mono)">${C.startCells(size, goals).length}</div></div>
+          <div><div style="font-size:11px;color:var(--dim);margin-bottom:4px">Check alphabet M</div>
+            <div style="font:600 14px var(--mono)">${C.schemeAlphabet(st.scheme)}</div></div>
+          <div><div style="font-size:11px;color:var(--dim);margin-bottom:4px">Distance normaliser</div>
+            <div style="font:600 14px var(--mono)">2(n−1) = ${2 * (size - 1)}</div></div>
+          <div><div style="font-size:11px;color:var(--dim);margin-bottom:4px">Calibrated random q</div>
+            <div style="font:600 14px var(--mono)">${(cal.q * 100).toFixed(0)}% / step</div></div>
+        </div>
+        <div class="note" style="margin-top:12px">
+          The report's 12 × 12 five-goal configuration yields q = 0.29091 and predicted recall 0.7318 at p = 0.20;
+          this audit recomputes both from first principles for whichever board is selected, so the transfer claim
+          is checkable rather than asserted.
+        </div>`;
+
+      btn.disabled = false; btn.innerHTML = ICON.zap + " Evaluate";
+    }
+    document.getElementById("tr-run").addEventListener("click", run);
+    run();
+  }
+
+  // ════════════════════════════════════════════════════════════════════════
+  //  VIEW 7 — METHOD NOTES
+  // ════════════════════════════════════════════════════════════════════════
+  function viewNotes(root) {
+    root.innerHTML = `
+      <div style="margin-bottom:16px">
+        <div style="font-size:15px;font-weight:650;letter-spacing:-.01em">Method, assumptions and limitations</div>
+        <div style="font-size:12px;color:var(--dim);margin-top:2px">
+          Every claim this console makes, and the boundary beyond which it does not hold.
+        </div>
+      </div>
+
+      <div class="grid2">
+        <div class="card">
+          <div class="card-h"><div class="ttl">Protocol specification</div></div>
+          <div class="card-b" style="font-size:12.2px;line-height:1.75;color:var(--ink-2)">
+            <p><b style="color:var(--ink)">Sender.</b> Knows the true goal g. Emits a payload symbol drawn from a
+            4-class alphabet encoding g, and a check symbol drawn from a 5-class alphabet encoding the dominant
+            displacement direction from the receiver's position at transmission time.</p>
+            <p style="margin-top:9px"><b style="color:var(--ink)">Channel.</b> A categorical replacement channel:
+            each symbol survives with probability 1 − p, otherwise it is replaced uniformly by a different symbol.
+            Payload and check are corrupted independently.</p>
+            <p style="margin-top:9px"><b style="color:var(--ink)">Receiver.</b> Recomputes the direction implied by the
+            received payload and its reception position. If it differs from the received check, it caches a mismatch
+            flag with that message. The flag is not recomputed as the receiver moves.</p>
+            <p style="margin-top:9px"><b style="color:var(--ink)">Decision.</b> Each step: move toward the landmark
+            named by the stored payload, or spend the step on an ASK. A request consumes a step whether or not it
+            reaches the sender.</p>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-h"><div class="ttl">What is computed here vs what is cited</div></div>
+          <div class="card-b">
+            <div style="display:flex;flex-direction:column;gap:9px;font-size:12.2px">
+              <div style="display:flex;gap:9px"><span>${tag("live", "g")}</span>
+                <span style="color:var(--ink-2)">Rule-based policy results (Report Tables 2–5 &amp; 8): success, return,
+                request counts, detection rates, collision fractions, posterior probabilities, crossover points.</span></div>
+              <div style="display:flex;gap:9px"><span>${tag("cited", "a")}</span>
+                <span style="color:var(--ink-2)">Tables 1, 6, 7 &amp; 9 below — retained DQN/SAC receiver summaries and
+                fresh-message ablation; guided joint sender-receiver learning; loss-trained systems; and the MPE2 custom
+                overlay. These require trained checkpoints or external MPE2 dynamics not embedded in this page.</span></div>
+              <div style="display:flex;gap:9px"><span>${tag("derived", "b")}</span>
+                <span style="color:var(--ink-2)">Post-hoc bandwidth accounting (Report Table 10, Figure 6): fixed-policy
+                returns reweighted by transmitted bit counts, without regenerating trajectories.</span></div>
+            </div>
+            <div class="note" style="margin-top:14px">
+              The distinction matters for a viva: a number generated in front of the examiner is a different
+              class of evidence from a number reproduced from a table. This page never blurs the two.
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="card" style="margin-top:16px">
+        <div class="card-h"><div class="ttl">Limitations stated plainly</div></div>
+        <div class="card-b">
+          <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:14px">
+            ${lim("The flag is not a verdict", "A mismatch carries only ~51% posterior error probability at p = 0.20. Any policy treating it as ground truth is making a modelling error, not a measurement.")}
+            ${lim("The random control is approximate", "It matches the mean request count, not the distribution over states in which requests occur. The measured advantage is therefore a placement effect, not a clean equal-budget trial.")}
+            ${lim("The cost-aware policy is not optimal in the grid", "Backward induction over a position-averaged cost model does not transfer to a terminating grid with position-specific geometry. At λ = 1 it declines to ask while the crude rule still wins.")}
+            ${lim("Detection resists simple controls", "Changing the check alphabet also changes the collision structure, so parity versus directional is not an alphabet-size comparison.")}
+            ${lim("Geometry changes several factors at once", "Board size, goal count and horizon move together in the transfer study. It is a robustness check, not a causal decomposition.")}
+            ${lim("Seeded, not exhaustive", "Reported spreads are simulation batches. They are not training-seed variability, and the two must not be conflated.")}
+          </div>
+        </div>
+      </div>
+
+      <div class="card" style="margin-top:16px">
+        <div class="card-h"><div class="ttl">Reproducibility</div></div>
+        <div class="card-b" style="font-size:12.3px;line-height:1.7;color:var(--ink-2)">
+          Every episode is generated from four independent seeded streams keyed by the episode index — scenario
+          (goal, start cell), forward channel, policy decisions, and return-channel loss. No result on this page is
+          stored; each view recomputes from the seed when it loads or when its parameters change.
+          <div style="margin-top:11px;font:11.5px var(--mono);color:var(--dim);background:#0e1219;
+            border:1px solid var(--line);border-radius:8px;padding:11px;line-height:1.75">
+            scenario    = stream(seed·2654435761 + 12345)<br>
+            channel     = stream(seed·2246822519 + 777)<br>
+            policy      = stream(seed·3266489917 + 4242)<br>
+            return-loss = stream(seed·668265263 + 99)
+          </div>
+          <div class="note" style="margin-top:13px">
+            Same seed, same parameters → identical episode, in any browser. Changing the seed base or episode count
+            changes the sample but not the conclusion.
+          </div>
+        </div>
+      </div>
+
+      <div class="card" style="margin-top:16px">
+        <div class="card-h">
+          <div class="ttl">Cited experimental results · Semester IV final report ${tag("cited", "a")}</div>
+          <div class="hint">Tables 1, 6, 7 &amp; 9 — preserved verbatim, not recomputed</div>
+        </div>
+        <div class="card-b" style="display:flex;flex-direction:column;gap:18px">
+          <div style="overflow-x:auto">
+            <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:12px;font-weight:600;margin-bottom:6px;color:var(--ink)">Table 1 · DQN, SAC and fresh-message ablation (p = 0.20, 8 seeds, 4 000 episodes) ${tag("cited", "a")}</div>
+            <div id="nt-t1"></div>
+          </div>
+          <div class="grid2" style="align-items:start">
+            <div style="overflow-x:auto">
+              <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:12px;font-weight:600;margin-bottom:6px;color:var(--ink)">Table 6 · Guided joint sender-receiver learning (p = 0.20, 8 seeds) ${tag("cited", "a")}</div>
+              <div id="nt-t6"></div>
+            </div>
+            <div style="overflow-x:auto">
+              <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:12px;font-weight:600;margin-bottom:6px;color:var(--ink)">Table 7 · Trained systems under return-channel loss (mean success) ${tag("cited", "a")}</div>
+              <div id="nt-t7"></div>
+            </div>
+          </div>
+          <div style="overflow-x:auto">
+            <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:12px;font-weight:600;margin-bottom:6px;color:var(--ink)">Table 9 · MPE2 simple_speaker_listener_v4 custom overlay (v1.2.0, q = .42367) ${tag("cited", "a")}</div>
+            <div id="nt-t9"></div>
+          </div>
+        </div>
+      </div>`;
+
+    document.getElementById("nt-t1").appendChild(table(
+      ["Experiment", "No repair", "Learned", "Mismatch rule", "Selectivity"],
+      [
+        ["Persistent DQN", ".6583 ± .0740", ".8813 ± .0580", ".9146 ± .0475", ".1613 ± .066"],
+        ["Persistent SAC, discrete", ".6771 ± .0642", ".8896 ± .0398", ".9375 ± .0318", ".1195 ± .059"],
+        ["Persistent SAC, continuous", ".6979 ± .0580", ".9021 ± .0327", ".9417 ± .0333", ".1354 ± .068"],
+        ["Fresh-message DQN (ablation)", ".9792 ± .0148", ".9771 ± .0198", ".9792 ± .0231", ".0067 ± .040"]
+      ]));
+    document.getElementById("nt-t1").insertAdjacentHTML("beforeend", note(
+      "Continuous SAC uses a continuous-position task geometry, so its raw success is not a direct head-to-head discrete-grid ranking. " +
+      "All 8 persistent-agent seeds showed positive selectivity; original DQN/SAC weights are not in the recovered workspace."));
+
+    document.getElementById("nt-t6").appendChild(table(
+      ["Evaluation", "No ASK", "ASK-enabled", "Paired Δ (95% CI)"],
+      [
+        ["Greedy", ".714 ± .104", ".873 ± .128", "+.159 [.045, .274]"],
+        ["Stochastic", ".677 ± .116", ".900 ± .153", "—"]
+      ]));
+    document.getElementById("nt-t6").insertAdjacentHTML("beforeend", note(
+      "40 000 RL episodes after 400 supervised warm-up batches (goal-decoding aux loss weight 0.3). Scrambling symbol 2 reduced greedy success by .282 (no ASK) and .246 (ASK)."));
+
+    document.getElementById("nt-t7").appendChild(table(
+      ["Eval loss r", "Train 0 (G)", "Train 0 (S)", "Train .5 (G)", "Train .5 (S)"],
+      [
+        [".00", ".875", ".896", ".854", ".902"],
+        [".50", ".873", ".878", ".855", ".879"],
+        ["1.00", ".729", ".719", ".738", ".731"]
+      ]));
+    document.getElementById("nt-t7").insertAdjacentHTML("beforeend", note(
+      "At eval r = .50, Train .5 vs Train 0 stochastic diff was +.001 [−.112, .113] (inconclusive). Moving r = 0 → 1 reduced Train 0 stochastic success by .177 [−.222, −.133]."));
+
+    document.getElementById("nt-t9").appendChild(table(
+      ["Loss r", "Policy", "Final success", "Native return", "Asks / ep"],
+      [
+        ["0", "No repair", ".792", "-12.888", "0"],
+        ["0", "Mismatch", ".907", "-9.646", ".405"],
+        ["0", "Random", ".778", "-12.893", ".396"],
+        [".5", "Mismatch", ".906", "—", "—"],
+        [".5", "Cap3", ".878", "—", "—"],
+        ["1", "No repair", ".792", "-12.888", "0"],
+        ["1", "Mismatch", ".649", "-16.462", "—"],
+        ["1", "Cap3", ".792", "-13.395", "—"]
+      ]));
+    document.getElementById("nt-t9").insertAdjacentHTML("beforeend", note(
+      "25 cycles, final-distance threshold 0.2, 8 batches × 150 episodes; predicted recall .6322 vs observed .6281 (FA .1983). " +
+      "At r = 0, mismatch − random final success was +.129 [.108, .150]. Custom overlay, not unmodified MPE2 benchmark."));
+
+    function lim(t, b) {
+      return `<div><div style="font-size:12px;font-weight:600;margin-bottom:3px">${t}</div>
+        <div style="font-size:11.6px;color:var(--dim);line-height:1.65">${b}</div></div>`;
+    }
+  }
+
+  global.VIEWS = {
+    overview: viewOverview,
+    session: viewSession,
+    experiments: viewExperiments,
+    detection: viewDetection,
+    cost: viewCost,
+    transfer: viewTransfer,
+    notes: viewNotes
+  };
+})(window);
+
+
+// ═══════════════════════════════════════════════════════════════════════════
+//  app.js — shell, routing, status
+// ═══════════════════════════════════════════════════════════════════════════
+(function (global) {
+  "use strict";
+  const U = global.UI, C = global.CREP, V = global.VIEWS;
+  const { $, $$, ICON } = U;
+
+  const NAV = [
+    { group: "Workspace", items: [
+      { id: "overview", label: "Overview", icon: "grid" },
+      { id: "session", label: "Live session", icon: "play" },
+      { id: "experiments", label: "Benchmark", icon: "chart" }
+    ]},
+    { group: "Analysis", items: [
+      { id: "detection", label: "Detection & checks", icon: "sigma" },
+      { id: "cost", label: "Cost & return channel", icon: "box" },
+      { id: "transfer", label: "Transfer", icon: "arrow" }
+    ]},
+    { group: "Reference", items: [
+      { id: "notes", label: "Method notes", icon: "book" }
+    ]}
+  ];
+
+  const TITLES = {
+    overview: ["Overview", "CReP"],
+    session: ["Live session", "CReP / Workspace"],
+    experiments: ["Comparative benchmark", "CReP / Workspace"],
+    detection: ["Detection &amp; check design", "CReP / Analysis"],
+    cost: ["Cost &amp; return channel", "CReP / Analysis"],
+    transfer: ["Transfer across environments", "CReP / Analysis"],
+    notes: ["Method notes", "CReP / Reference"]
+  };
+
+  const built = new Set();
+
+  function renderNav() {
+    const host = $("#nav");
+    host.innerHTML = NAV.map(g => `
+      <div class="nav-lbl">${g.group}</div>
+      ${g.items.map(it => `
+        <a href="#${it.id}" data-view="${it.id}" title="${it.label}" aria-label="${it.label}" data-tip="${it.label}">
+          ${ICON[it.icon]}<span>${it.label}</span>
+        </a>`).join("")}
+    `).join("");
+  }
+
+  function go(id) {
+    if (!id) id = "overview";
+    if (!TITLES[id]) id = "overview";
+    $$(".nav a").forEach(a => a.classList.toggle("on", a.dataset.view === id));
+    $$(".view").forEach(v => v.classList.toggle("on", v.id === "view-" + id));
+    const [t, crumb] = TITLES[id];
+    $("#page-title").innerHTML = t;
+    $("#page-crumb").innerHTML = crumb;
+    document.title = t.replace("&amp;", "&") + " · CReP Console";
+    if (!built.has(id)) {
+      built.add(id);
+      V[id]($("#view-" + id));
+    }
+    try { window.scrollTo({ top: 0, behavior: "auto" }); } catch (e) {}
+    try { history.replaceState(null, "", "#" + id); } catch (e) { /* srcdoc / opaque origin */ }
+  }
+
+  /* If anything throws during boot, say so on screen instead of leaving a
+     dark empty panel. This page builds its entire UI from script, so a silent
+     failure looks identical to a broken build. */
+  function showFatal(msg, detail) {
+    var host = document.getElementById("boot-fallback");
+    if (!host) return;
+    host.style.display = "block";
+    host.innerHTML =
+      '<div style="max-width:640px;margin:56px auto;padding:22px;border:1px solid #4a2020;' +
+      'border-radius:14px;background:#1a1216;font:14px/1.6 -apple-system,system-ui,sans-serif;color:#f0d6d6">' +
+      '<div style="font-weight:650;font-size:15px;margin-bottom:6px">' + msg + '</div>' +
+      '<div style="color:#b89999;font-size:12.5px">' + detail + '</div>' +
+      '<div style="margin-top:12px;color:#8d7777;font-size:12px">Open <code style="color:#e6c9c9">' +
+      'crep-console.html</code> directly in a browser tab (double-click the file, or serve the folder). ' +
+      'The console is a plain static page and needs no server or network.</div></div>';
+  }
+  window.addEventListener("error", function (e) {
+    showFatal("The console failed to start", String(e.message || e.error || "unknown error"));
+  });
+
+  function applyTheme(t) {
+    const light = t === "light";
+    document.documentElement.setAttribute("data-theme", light ? "light" : "dark");
+    const btn = $("#theme-toggle");
+    if (btn) btn.textContent = light ? "☾ Dark" : "☀ Light";
+    try { localStorage.setItem("crep-theme", light ? "light" : "dark"); } catch (e) {}
+  }
+
+  function boot() {
+    renderNav();
+    let saved = "dark";
+    try { saved = localStorage.getItem("crep-theme") || "dark"; } catch (e) {}
+    applyTheme(saved);
+    const tBtn = $("#theme-toggle");
+    if (tBtn) {
+      tBtn.addEventListener("click", () => {
+        const cur = document.documentElement.getAttribute("data-theme");
+        applyTheme(cur === "light" ? "dark" : "light");
+      });
+    }
+    // status pill: engine liveness probe
+    const t0 = performance.now();
+    const probe = new C.Episode({ seed: 1, p: 0.2, policy: "mismatch" }).run();
+    const ms = (performance.now() - t0).toFixed(1);
+    $("#status").innerHTML =
+      `<span class="dot"></span>engine ready<span style="color:#46525f">·</span>` +
+      `probe ${probe.done ? (probe.success ? "ok" : "ran") : "?"} ${ms} ms`;
+    window.addEventListener("hashchange", () => go(location.hash.slice(1)));
+    go(location.hash.slice(1) || "overview");
+  }
+
+  // keyboard shortcuts
+  window.addEventListener("keydown", e => {
+    if (e.target.matches("input,select,textarea")) return;
+    const order = NAV.flatMap(g => g.items.map(i => i.id));
+    if (e.key >= "1" && e.key <= "7") go(order[+e.key - 1]);
+  });
+
+  global.APP = { go };
+  function safeBoot() {
+    try {
+      boot();
+      var fb = document.getElementById("boot-fallback");
+      if (fb) fb.style.display = "none";
+    } catch (err) {
+      showFatal("The console failed to start", String(err && err.message || err));
+      if (global.console) console.error(err);
+    }
+  }
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", safeBoot);
+  else safeBoot();
+})(window);
+
+</script>
+</body>
+</html>
