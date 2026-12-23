@@ -1,6 +1,6 @@
 # CReP Runnable Python Scripts (§10.1–10.8)
 
-Clean standalone implementations reconstructed from Section 10 of the Semester IV final report.
+Standalone Python implementations corresponding to Section 10 of the Semester IV final report.
 
 | Script | Report Section | Table | Dependencies |
 | --- | --- | --- | --- |
@@ -13,10 +13,10 @@ Clean standalone implementations reconstructed from Section 10 of the Semester I
 | `crep_10_7_mpe2_overlay.py` | §10.7 MPE2 `simple_speaker_listener_v4` custom overlay | Table 9 | `numpy`, `mpe2` |
 | `crep_10_8_loss_trained.py` | §10.8 Loss-trained guided joint sender-receiver | Table 7 | `torch` |
 
-## Run in WSL (`Ubuntu-24.04`)
+## Usage
 
 ```bash
-cd /mnt/d/Crep_project/scripts
+cd scripts
 python3 crep_10_1_grid.py
 python3 crep_10_2_checksums.py
 python3 crep_10_3_cost_aware.py
